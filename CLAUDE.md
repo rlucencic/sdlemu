@@ -225,8 +225,12 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   - 32 KB RAM, 32 KB ROM, Acorn MOS, and BBC BASIC.
   - Screen modes 0–6, single-channel sound, and keyboard emulation.
   - Cassette loading from UEF images and compatibility tests with original
-    Electron software. Consider Plus 1 and Plus 3 support after the base
-    machine.
+    Electron software. Consider Plus 1 support after the base machine.
+  - Required floppy support through the Acorn Plus 3 expansion. Use the
+    shared controller, ADFS ROM, and 3½-inch drive emulation. Mount writable
+    disk images through the SDL runtime and test cataloguing, loading, and
+    saving through ADFS, including persistence after remounting the image.
+    The expansion also supported an external 5¼-inch drive. [Acorn Plus 3 user guide](https://chrisacorns.computinghistory.org.uk/docs/Acorn/Manuals/Acorn_Plus3UG.pdf)
 
 - **Oric Atmos (1984) emulator (`sdloric`)** follows the Acorn Electron.
 
@@ -242,8 +246,12 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   - Oric ULA with accurate video attributes, 40×28 text, and 240×200
     high-resolution graphics.
   - AY-3-8912 three-channel sound and MOS 6522 VIA with timers and interrupts.
-  - Oric keyboard emulation and cassette support for TAP files. Microdisc
-    floppy disk emulation is optional.
+  - Oric keyboard emulation and cassette support for TAP files.
+  - Required floppy support through the external Oric Microdisc expansion.
+    Use the shared controller, boot ROM, and 3-inch drive emulation. Mount
+    writable disk images through the SDL runtime and test booting DOS from
+    a system disk image and loading and saving files, including persistence
+    after remounting the image. [Oric Microdisc manual](https://www.museo8bits.com/biblioteca/oric/The%20Oric%20Microdisc%20Manual.pdf)
   - Compatibility with Oric Atmos BASIC 1.1 and testing with original Oric
     software.
 
