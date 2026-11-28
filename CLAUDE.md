@@ -49,7 +49,15 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   (sdlemu, the project, esp32emu, the esp32 sibling: uncommitted changes
   too, no .git, no build folders) and builds; `tools/pi.sh sdlzx run
   [options]` runs it with its window here (`ssh -C -Y`). The Pi's clones are
-  git repos whose working trees rsync overwrites: after a push, `git pull --ff-only` there.
+  git repos whose working trees rsync overwrites: after a push their files
+  already are the pushed ones, only HEAD is behind, and `git pull
+  --ff-only` refuses ("local changes would be overwritten", even when the
+  same). Instead, in each synced repo there: `git fetch`, then if `git
+  merge-base --is-ancestor HEAD origin/main` and `git diff --name-only
+  origin/main` lists nothing, `git reset -q origin/main` (HEAD and the
+  index moved, no file rewritten: ninja has nothing to do). A file listed
+  is a change the push hasn't got (an older sync, an edit on the Pi):
+  look at it first.
 - Or from the Mac (`~/Development` there too): `~/.ssh/config` gives
   `robert-pi5` the user `robert` (the Mac's login is another) and
   `XAuthLocation /opt/X11/bin/xauth` (macOS's ssh looks in `/usr/X11R6`);
