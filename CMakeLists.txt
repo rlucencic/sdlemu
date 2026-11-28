@@ -104,7 +104,7 @@ function(sdlemu_add_cores target)
             list(APPEND sources "${dir}/m68k_dbg.c")
             target_include_directories(${target} PRIVATE "${dir}" "${dir}/musashi" "${dir}/generated")
         else()
-            file(GLOB sources "${dir}/*.c")
+            file(GLOB sources CONFIGURE_DEPENDS "${dir}/*.c")
             # the board's own files
             list(FILTER sources EXCLUDE REGEX "_freertos\\.c$|_alloc\\.c$")
             target_include_directories(${target} PRIVATE "${dir}/include")

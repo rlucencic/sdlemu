@@ -26,8 +26,8 @@ sdlemu provides the desktop runtime for Linux arm64 (including Raspberry Pi 5),
 Linux amd64 and macOS arm64. SDL 3 provides a native window,
 sound, the host's keyboard and mouse, a setup screen in the window, a web page for disk
 images, a console of line commands, the settings and a data folder for ROMs and disk
-images (`~/sdlemu`: a folder for each machine, its images in it and its ROMs in its
-`roms/`, e.g. `zx/roms`; the three Macs share `mac/`).
+images (`~/sdlemu`: a folder for each machine, its images in it and its ROMs and
+cartridges in its `roms/`, e.g. `zx/roms`; the three Macs share `mac/`).
 
 The machines aren't written again: they are the
 [esp32emu](https://github.com/rlucencic/esp32emu) family's. Each sdl project compiles

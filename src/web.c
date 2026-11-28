@@ -227,14 +227,24 @@ static void info_get(req_t *r)
             emu_json_str(&j, NULL, *e);
         }
         emu_json_end_array(&j);
+        /* (sizes the machine can't make now left out, its reason given) */
+        const char *unavailable = NULL;
         emu_json_array(&j, "sizes");
         for (int i = 0; i < d->size_count; i++) {
+            const char *reason = d->create_unavailable ? d->create_unavailable(d->sizes[i].bytes) : NULL;
+            if (reason) {
+                unavailable = reason;
+                continue;
+            }
             emu_json_object(&j, NULL);
             emu_json_int(&j, "bytes", d->sizes[i].bytes);
             emu_json_str(&j, "label", d->sizes[i].label);
             emu_json_end_object(&j);
         }
         emu_json_end_array(&j);
+        if (unavailable) {
+            emu_json_str(&j, "create_unavailable", unavailable);
+        }
     } else {
         emu_json_array(&j, "drives");
         emu_json_end_array(&j);
@@ -274,7 +284,7 @@ static void list_get(req_t *r)
         char path[DISKS_NAME_LEN + 1100];
         struct stat st;
         bool folder = names[i][0] && names[i][strlen(names[i]) - 1] == '/';
-        snprintf(path, sizeof(path), "%s/%s", disks_folder(), names[i]);
+        disks_path(path, sizeof(path), names[i]);
         long long bytes = !folder && stat(path, &st) == 0 ? (long long)st.st_size : 0;
         const char *drive = "";
         for (int d = 0; d < disks_config()->drives; d++) {
@@ -422,6 +432,12 @@ static void new_post(req_t *r)
         text(r, "400 Bad Request", "No such disk size");
         return;
     }
+    const disks_config_t *d = disks_config();
+    const char *reason = d->create_unavailable ? d->create_unavailable(bytes) : NULL;
+    if (reason) {
+        text(r, "409 Conflict", reason);
+        return;
+    }
     char name[DISKS_NAME_LEN];
     if (!disks_create(-1, bytes, name, sizeof(name))) {
         text(r, "500 Internal Server Error", "Couldn't make the disk image");
@@ -461,7 +477,7 @@ static void disk_put(req_t *r)
         text(r, "400 Bad Request", "Empty, or too big for a disk image");
         return;
     }
-    snprintf(path, sizeof(path), "%s/%s", disks_folder(), name);
+    disks_path(path, sizeof(path), name);
     snprintf(tmp, sizeof(tmp), "%s.tmp", path);
     FILE *f = fopen(tmp, "wb");
     if (f == NULL) {
@@ -504,7 +520,7 @@ static void disk_get(req_t *r)
     if (!disk_name(r, name, sizeof(name))) {
         return;
     }
-    snprintf(path, sizeof(path), "%s/%s", disks_folder(), name);
+    disks_path(path, sizeof(path), name);
     FILE *f = fopen(path, "rb");
     struct stat st;
     if (f == NULL || fstat(fileno(f), &st) != 0 || !S_ISREG(st.st_mode)) {
@@ -540,7 +556,7 @@ static void disk_delete(req_t *r)
         text(r, "409 Conflict", path);
         return;
     }
-    snprintf(path, sizeof(path), "%s/%s", disks_folder(), name);
+    disks_path(path, sizeof(path), name);
     disks_removed(name);
     if (remove(path) != 0) {
         text(r, "404 Not Found", "No such disk");

@@ -320,7 +320,9 @@ static void page_disks(void)
     fit(F_SMALL, d->description ? d->description : "", CANVAS_W - 64, line, sizeof(line));
     text(F_SMALL, 32, 66, C_DIM, line);
     char shown[1200];
-    snprintf(line, sizeof(line), "Images in %s (copy them there, or drop them on the window)",
+    snprintf(line, sizeof(line), d->cart_extensions ?
+             "Images in %s, cartridges in its roms (copy them there, or drop them on the window)" :
+             "Images in %s (copy them there, or drop them on the window)",
              emu_short_path(disks_folder(), shown, sizeof(shown)));
     fit(F_SMALL, line, CANVAS_W - 64, line, sizeof(line));
     text(F_SMALL, 32, 88, C_DIM, line);
@@ -397,13 +399,20 @@ static void page_images(void)
     char shown[1200];
     snprintf(line, sizeof(line), "Into %s", d->drive_names[ui.drive]);
     text(F_BIG, 32, 22, C_TEXT, line);
-    snprintf(line, sizeof(line), "%d image%s in %s", ui.image_count, ui.image_count == 1 ? "" : "s",
-             emu_short_path(disks_folder(), shown, sizeof(shown)));
+    /* (a cartridge slot's images are in the folder's roms) */
+    bool carts = disks_cart_drive(ui.drive);
+    char folder[1300];
+    snprintf(folder, sizeof(folder), carts ? "%s/roms" : "%s", disks_folder());
+    snprintf(line, sizeof(line), "%d %s%s in %s", ui.image_count, carts ? "cartridge" : "image",
+             ui.image_count == 1 ? "" : "s", emu_short_path(folder, shown, sizeof(shown)));
     fit(F_SMALL, line, CANVAS_W - 64, line, sizeof(line));
     text(F_SMALL, 32, 66, C_DIM, line);
     fill(20, LIST_TOP - 10, CANVAS_W - 40, LIST_ROWS * LIST_ROW + 20, C_CARD);
     if (ui.image_count == 0) {
-        text(F_NORMAL, 40, LIST_TOP + 10, C_DIM, "None that this drive takes.");
+        snprintf(line, sizeof(line), carts ? "No cartridges yet: copy them into %s." : "None that this drive takes.",
+                 shown);
+        fit(F_NORMAL, line, CANVAS_W - 80, line, sizeof(line));
+        text(F_NORMAL, 40, LIST_TOP + 10, C_DIM, line);
     }
     const char *now = disks_name(ui.drive);
     for (int r = 0; r < LIST_ROWS && ui.scroll + r < ui.image_count; r++) {

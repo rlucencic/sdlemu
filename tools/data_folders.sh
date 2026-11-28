@@ -3,9 +3,12 @@
 #
 # The data folder's old shared folders into each machine's own (since
 # 2026-11-17: every machine its folder, its ROMs in that folder's roms/, the
-# three Macs sharing mac/; the boards' SD cards the same, esp32emu's
-# tools/sd_folders.ps1):
-#   roms/      each ROM into its machine's <folder>/roms/, by its name
+# three Macs sharing mac/; since 2026-11-18 the cartridges in roms/ too; the
+# boards' SD cards the same, esp32emu's tools/sd_folders.ps1):
+#   roms/      each ROM into its machine's <folder>/roms/, by its name; .crt,
+#              .mx1 .mx2, .ccc and .cpr cartridges into cbm, msx, coco, cpc
+#   cbm/ coco/ cpc/ msx/  their cartridges into their roms/ (.crt; .rom .ccc
+#              .bin; .cpr .rom; .rom .mx1 .mx2)
 #   floppies/  .st .msa .hd into st/; .adl, and .adf or .img of the
 #              Archimedes' floppy sizes (640 KB, 800 KB, 1.6 MB), into arc/;
 #              the other .img into st/ (the ST's hard disks), the other .adf
@@ -66,6 +69,24 @@ rom_machine() {     # the machine folder for a ROM by its name, none if unknown
     esac
 }
 
+cart_machine() {    # the machine folder for a cartridge in the old roms/ by its extension
+    case "${1,,}" in    # (.rom and .bin could be anyone's)
+    *.crt) echo cbm ;;
+    *.mx1 | *.mx2) echo msx ;;
+    *.ccc) echo coco ;;
+    *.cpr) echo cpc ;;
+    esac
+}
+
+cart_extensions() { # a machine folder's cartridge extensions (its disks config's cart_extensions)
+    case $1 in
+    cbm) echo crt ;;
+    coco) echo rom ccc bin ;;
+    cpc) echo cpr rom ;;
+    msx) echo rom mx1 mx2 ;;
+    esac
+}
+
 floppy_machine() {  # st, arc or amiga for an image in floppies/, none if unknown
     local size
     size=$(stat -c %s "$1")
@@ -87,7 +108,17 @@ floppy_machine() {  # st, arc or amiga for an image in floppies/, none if unknow
 for f in roms/*; do
     [ -f "$f" ] || continue
     m=$(rom_machine "${f##*/}")
+    [ -n "$m" ] || m=$(cart_machine "${f##*/}")
     if [ -n "$m" ]; then move "$f" "$m/roms"; else keep "$f" "whose ROM is it?"; fi
+done
+for m in cbm coco cpc msx; do
+    for f in "$m"/*; do
+        [ -f "$f" ] || continue
+        lower=${f,,}
+        for e in $(cart_extensions $m); do
+            if [[ $lower == *.$e ]]; then move "$f" "$m/roms"; break; fi
+        done
+    done
 done
 for f in floppies/*; do
     [ -f "$f" ] || continue

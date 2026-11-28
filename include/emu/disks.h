@@ -7,9 +7,12 @@
 /*
  * Disk images in one folder of the data folder (emu_data_dir()), for the
  * machine's drives, as on the boards' SD card. The inserted disks are
- * remembered in the settings and go back in at the next start. A name with
- * a '/' at its start is a path anywhere (images from the command line or
- * dropped on the window): used where it is.
+ * remembered in the settings and go back in at the next start. Cartridges
+ * (cart_extensions) are in its roms/ subfolder, with the machine's ROM
+ * files (no drive accepts those, so they aren't listed). Names are plain
+ * file names either way: the extension says which folder (disks_path()).
+ * A name with a '/' at its start is a path anywhere (images from the
+ * command line or dropped on the window): used where it is.
  *
  * Insert, eject and create only while the emulation is paused or not
  * started yet (emu_paused() does that).
@@ -26,6 +29,7 @@ typedef struct {
 typedef struct {
     const char *folder;                 /* in the data folder, e.g. "floppies" */
     const char *const *extensions;      /* ".st", ".msa", ..., NULL */
+    const char *const *cart_extensions; /* those of them in roms/: ".crt", NULL (optional) */
     const char *description;            /* "Disk images (.ST, .MSA)" */
     const char *title;                  /* setup screen: "Floppy disks" */
     const char *button;                 /* its button: "Floppy" */
@@ -71,6 +75,15 @@ typedef struct {
      */
     const char *(*offer)(int drive);
     void (*take_offer)(int drive);
+    /* Optional reason a listed size is currently unavailable. NULL allows creation. */
+    const char *(*create_unavailable)(uint32_t bytes);
+    /* Optional: an image goes into `drive` while drive `other` has it too.
+     * True: it stays there as well, the machine giving each drive its own
+     * copy (the Amiga's RP9 packages: each floppy drive a disk of its own).
+     * NULL or false: it moves (one image in one drive: two drives writing
+     * one image would spoil it).
+     */
+    bool (*shared)(int drive, int other, const char *path);
 } disks_config_t;
 
 /* Make the folder if needed; false if it can't be */
@@ -105,6 +118,14 @@ const char *disks_name(int drive);
 
 /* Path of the folder (no trailing slash) */
 const char *disks_folder(void);
+
+/* Path of an image: in the folder, a cartridge in its roms/, a name
+ * starting with '/' as it is
+ */
+void disks_path(char *path, size_t len, const char *name);
+
+/* The drive takes cartridges (its images are in roms/) */
+bool disks_cart_drive(int drive);
 
 /* `name` is a plain file name with one of the extensions: no folders */
 bool disks_valid_name(const char *name);

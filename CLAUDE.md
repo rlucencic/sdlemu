@@ -38,7 +38,7 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
 | `tools/console.sh` | Console commands to the Pi's emulator |
 | `tools/pi.ps1`, `tools/console.ps1` | The same from Windows (PowerShell 7.4+): the trees synced through git, not rsync |
 | `tools/capture.sh`, `tools/xwd2png.py` | The forwarded window as a PNG |
-| `tools/data_folders.sh` | An old data folder's shared `roms/`, `floppies/`, `disks/`, `atari/` into the machines' own folders (run on the Pi; `-n` only says) |
+| `tools/data_folders.sh` | An old data folder's shared `roms/`, `floppies/`, `disks/`, `atari/` into the machines' own folders, and the CBM's, CoCo's, CPC's and MSX's cartridges into their `roms/` (run on the Pi; `-n` only says) |
 
 ## Developing (the user's setup)
 
@@ -75,11 +75,17 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   a folder for each machine, the disk config's `.folder` (`zx cpc cbm coco
   apple2gs msx xl st pc arc amiga`, the three Macs sharing `mac`), its
   images in it and its ROMs in its `roms/` (`emu_rom_dir()`, made at start;
-  copied from the esp32 projects' `roms/`, not in git). Shared folders until
-  2026-11-17 (`roms/`, `floppies/` for the ST, Archimedes and Amiga,
-  `disks/` for the Macs, the XL's `atari/`): `tools/data_folders.sh [-n]`
-  moved them (ROMs by name, images by type, size and the Amiga's `RDSK`
-  mark), esp32emu's `tools/sd_folders.ps1 [-DryRun] E:\` does an SD card.
+  copied from the esp32 projects' `roms/`, not in git). Since 2026-11-18
+  the cartridges are in `roms/` too (the disk config's `cart_extensions`:
+  the CBM's, CoCo's, CPC's and MSX's; `disks_path()` says where a name is,
+  the lists show only those a drive `accepts()`, not the ROMs), and the
+  ST's AHDI template for new ACSI disks is `st/roms/ahdi.img` (else a
+  bootable `st/AHDI.IMG`). Shared folders until 2026-11-17 (`roms/`,
+  `floppies/` for the ST, Archimedes and Amiga, `disks/` for the Macs, the
+  XL's `atari/`): `tools/data_folders.sh [-n]` moved them (ROMs by name,
+  images by type, size and the Amiga's `RDSK` mark; now cartridges into
+  `roms/` too), esp32emu's `tools/sd_folders.ps1 [-DryRun] E:\` does an SD
+  card.
 - Driving it: `tools/console.sh 'i' 'T 10 PRINT 1\n' @4 's /tmp/x.png'`
   (the machine's picture, then `scp`), `window /tmp/w.png` (the window as
   drawn, the setup screen too: headless works), `tools/capture.sh
@@ -107,8 +113,10 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
    web scripts (`sdlemu_embed()`), Kconfig options (constants with the
    Kconfig defaults), the boards' opcode table copies (the ST's and Macs'
    sizes count 4-byte pointers: pass none).
-3. `CMakeLists.txt` from the core's host Makefile: its sources, include
-   folders, defines (`CONFIG_Z80_*`, `M68K_*`) and cores
+3. `CMakeLists.txt` from the core's host Makefile: its sources (a
+   `file(GLOB ... CONFIGURE_DEPENDS ...)`: the core gains files), include
+   folders, defines (`CONFIG_Z80_*`, `M68K_*`: as the sibling's
+   `sdkconfig.defaults` sets them, the boards' build) and cores
    (`sdlemu_add_cores()`), zlib where the host build links it.
 4. The core's `#ifndef ESP_PLATFORM` parts are its host test build's: they
    are compiled here too and may want symbols the host harness defines
@@ -117,6 +125,22 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
 5. ROMs to the machine's `~/sdlemu/<folder>/roms` on the Pi (`scp` from
    the esp32 project's `roms/`), `tools/pi.sh sdlX build`, `headless`,
    `console.sh`, `shot`.
+
+## Following the siblings
+
+The cores come along by themselves (compiled from the siblings' trees);
+`main/main.c`'s changes don't. Since an sdl* project's last sync with its
+sibling: `git -C esp32X diff <base> HEAD -- main/main.c | patch -p2
+src/main.c` (2026-11-28: 1-2 rejected hunks of 2-12 a machine, nearly all
+the boards' "flash with idf.py flash" ROM messages, which stay the Pi's).
+Then by hand: what the hunks that applied bring of the boards (PSRAM
+savings, `portMUX`, `esp_timer`, console commands for board-only code,
+"SD card" and "the board's" in the texts), `rom_store.c` calls the Pi's
+doesn't have (`rom_store_is_rom()`; `rom_store_from_sd()` and
+`rom_store_source()`: on the Pi every ROM is from the data folder), and
+the build: the Musashi options in `sdkconfig.defaults`, files `-include`d
+by the sibling's `CMakeLists.txt`. Build the whole matrix with a fresh
+configure, and look at each machine's card (`curl .../api/status`).
 
 ## Lessons
 
@@ -193,6 +217,20 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   still held; an idle console client the same. The console reads its
   lines with `read()` now: a thread's blocking read, never through stdio.
   "bye" in the log isn't the end: check the process (`pgrep`).
+- **A sibling's new core file broke the build**: the projects globbed their
+  sibling's core at configure time, so esp32ami's `wait.c` (2026-11-25)
+  never reached sdlami's build folder: `wait_reset` undefined, while a
+  fresh configure built it. Every glob (and `sdlemu_add_cores()`'s) has
+  `CONFIGURE_DEPENDS` now.
+- **Musashi's options are the sibling's, not a copy of them once**:
+  esp32ami turned `CONFIG_M68K_PREFETCH` off and `CONFIG_M68K_HOST_LOOP`
+  on (mem.c fetching ahead for the 68000 itself, the 68EC020 in its own
+  loop); sdlami still had `M68K_PREFETCH`, and built: the 68000 then
+  fetched a second word ahead of mem.c's (code that writes just ahead of
+  itself runs differently from the boards'). esp32mac3's
+  `CONFIG_M68K_NO_BUS_ERRORS` and `-include mac_fetch.h` (25% and 27-37%
+  on the LC III) likewise. Compare `sdkconfig.defaults` and the sibling's
+  `CMakeLists.txt` when following it.
 - Pipewire on the Pi without a monitor plays into `auto_null`: the sound
   runs (the stream is there) but nothing is heard.
 

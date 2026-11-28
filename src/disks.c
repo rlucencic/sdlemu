@@ -1,7 +1,8 @@
 /*
  * Disk images in a folder of the data folder, for the machine's drives (as
- * esp32emu's disks.c on the SD card); the inserted ones remembered in the
- * settings (the section is the machine's nvs_namespace).
+ * esp32emu's disks.c on the SD card), cartridges in its roms/; the inserted
+ * ones remembered in the settings (the section is the machine's
+ * nvs_namespace).
  */
 #include <ctype.h>
 #include <dirent.h>
@@ -17,6 +18,7 @@
 #include "emu_internal.h"
 
 #define MAX_IMAGES  5000
+#define ROMS        "roms"              /* the cartridges' subfolder */
 
 static const char *TAG = "disks";
 
@@ -38,14 +40,56 @@ static const char *base_name(const char *name)
     return slash && slash[1] ? slash + 1 : name;
 }
 
+static bool has_one_of(const char *name, const char *const *extensions)
+{
+    for (const char *const *e = extensions; e && *e; e++) {
+        if (has_extension(name, *e)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool is_cart(const char *name)
+{
+    return has_one_of(name, s_cfg.cart_extensions);
+}
+
 static bool is_image(const char *name)
 {
     name = base_name(name);
-    if (name[0] == '.') {
-        return false;
+    return name[0] != '.' && (has_one_of(name, s_cfg.extensions) || is_cart(name));
+}
+
+void disks_path(char *path, size_t len, const char *name)
+{
+    if (name[0] == '/') {
+        snprintf(path, len, "%s", name);
+    } else {
+        snprintf(path, len, is_cart(name) ? "%s/" ROMS "/%s" : "%s/%s", s_folder, name);
     }
-    for (const char *const *e = s_cfg.extensions; e && *e; e++) {
-        if (has_extension(name, *e)) {
+}
+
+bool disks_cart_drive(int drive)
+{
+    for (const char *const *e = s_cfg.cart_extensions; e && *e; e++) {
+        char name[16];
+        snprintf(name, sizeof(name), "x%s", *e);
+        if (s_cfg.accepts == NULL || s_cfg.accepts(drive, name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* A cartridge some drive takes (not one of the machine's ROMs) */
+static bool listed_cart(const char *name)
+{
+    if (s_cfg.accepts == NULL) {
+        return true;
+    }
+    for (int d = 0; d < s_cfg.drives; d++) {
+        if (s_cfg.accepts(d, name)) {
             return true;
         }
     }
@@ -59,16 +103,6 @@ static void remember(int drive)
     emu_setting_set_str(s_cfg.nvs_namespace, key, s_names[drive]);
 }
 
-/* The image's path: the name in the folder, or the path as it is */
-static void image_path(const char *name, char *path, size_t len)
-{
-    if (name[0] == '/') {
-        snprintf(path, len, "%s", name);
-    } else {
-        snprintf(path, len, "%s/%s", s_folder, name);
-    }
-}
-
 bool disks_init(const disks_config_t *config)
 {
     s_cfg = *config;
@@ -80,6 +114,13 @@ bool disks_init(const disks_config_t *config)
     if (stat(s_folder, &st) != 0 && mkdir(s_folder, 0777) != 0) {
         EMU_LOGW(TAG, "can't make %s", s_folder);
         return false;
+    }
+    if (s_cfg.cart_extensions != NULL) {
+        char roms[sizeof(s_folder) + sizeof(ROMS) + 1];
+        snprintf(roms, sizeof(roms), "%s/" ROMS, s_folder);
+        if (stat(roms, &st) != 0 && mkdir(roms, 0777) != 0) {
+            EMU_LOGW(TAG, "can't make %s", roms);
+        }
     }
     s_ready = true;
     return true;
@@ -117,27 +158,26 @@ static int compare_names(const void *a, const void *b)
     return strcasecmp(*(char *const *)a, *(char *const *)b);
 }
 
-int disks_list(char ***names)
+/* The images in the folder (carts: in roms/) onto the list */
+static int list_folder(const char *folder, bool carts, char **list, int n)
 {
-    *names = NULL;
-    DIR *dir = s_ready ? opendir(s_folder) : NULL;
+    DIR *dir = opendir(folder);
     if (dir == NULL) {
-        return 0;
+        return n;
     }
-    char **list = malloc(MAX_IMAGES * sizeof(char *));
-    int n = 0;
     struct dirent *e;
-    while (list != NULL && n < MAX_IMAGES && (e = readdir(dir)) != NULL) {
+    while (n < MAX_IMAGES && (e = readdir(dir)) != NULL) {
         bool is_dir = e->d_type == DT_DIR;
         if (e->d_type == DT_UNKNOWN || e->d_type == DT_LNK) {
-            char path[sizeof(s_folder) + 260];
+            char path[sizeof(s_folder) + sizeof(ROMS) + 260];
             struct stat st;
-            snprintf(path, sizeof(path), "%s/%s", s_folder, e->d_name);
+            snprintf(path, sizeof(path), "%s/%s", folder, e->d_name);
             is_dir = stat(path, &st) == 0 && S_ISDIR(st.st_mode);
         }
-        if (!is_dir && is_image(e->d_name)) {
+        if (!is_dir && is_image(e->d_name) && is_cart(e->d_name) == carts && (!carts || listed_cart(e->d_name))) {
             list[n] = strdup(e->d_name);
-        } else if (is_dir && s_cfg.folders && e->d_name[0] != '.' && strlen(e->d_name) < DISKS_NAME_LEN - 2) {
+        } else if (!carts && is_dir && s_cfg.folders && e->d_name[0] != '.' &&
+                   strlen(e->d_name) < DISKS_NAME_LEN - 2) {
             list[n] = malloc(strlen(e->d_name) + 2);
             if (list[n] != NULL) {
                 sprintf(list[n], "%s/", e->d_name);
@@ -150,9 +190,23 @@ int disks_list(char ***names)
         }
     }
     closedir(dir);
-    if (list != NULL) {
-        qsort(list, n, sizeof(char *), compare_names);
+    return n;
+}
+
+int disks_list(char ***names)
+{
+    *names = NULL;
+    char **list = s_ready ? malloc(MAX_IMAGES * sizeof(char *)) : NULL;
+    if (list == NULL) {
+        return 0;
     }
+    int n = list_folder(s_folder, false, list, 0);
+    if (s_cfg.cart_extensions != NULL) {
+        char roms[sizeof(s_folder) + sizeof(ROMS) + 1];
+        snprintf(roms, sizeof(roms), "%s/" ROMS, s_folder);
+        n = list_folder(roms, true, list, n);
+    }
+    qsort(list, n, sizeof(char *), compare_names);
     *names = list;
     return n;
 }
@@ -170,11 +224,13 @@ bool disks_insert(int drive, const char *name)
     if (!s_ready || drive < 0 || drive >= s_cfg.drives || name == NULL || name[0] == 0) {
         return false;
     }
-    char path[sizeof(s_folder) + DISKS_NAME_LEN + 1];
-    image_path(name, path, sizeof(path));
-    /* One image in one drive at a time: move it */
+    char path[sizeof(s_folder) + sizeof(ROMS) + DISKS_NAME_LEN + 1];
+    disks_path(path, sizeof(path), name);
+    /* One image in one drive at a time: move it (unless the machine keeps a
+     * copy per drive, shared()) */
     for (int d = 0; d < s_cfg.drives; d++) {
-        if (d != drive && disks_name(d) != NULL && strcasecmp(disks_name(d), name) == 0) {
+        if (d != drive && disks_name(d) != NULL && strcasecmp(disks_name(d), name) == 0 &&
+            !(s_cfg.shared && s_cfg.shared(drive, d, path))) {
             disks_eject(d);
         }
     }
@@ -299,8 +355,8 @@ const char *disks_offer(int drive)
 void disks_removed(const char *name)
 {
     if (s_cfg.removed) {
-        char path[sizeof(s_folder) + DISKS_NAME_LEN + 1];
-        image_path(name, path, sizeof(path));
+        char path[sizeof(s_folder) + sizeof(ROMS) + DISKS_NAME_LEN + 1];
+        disks_path(path, sizeof(path), name);
         s_cfg.removed(path);
     }
 }
@@ -319,7 +375,8 @@ uint32_t disks_default_size(int drive)
  */
 bool disks_create(int drive, uint32_t bytes, char *name, size_t len)
 {
-    if (!s_ready || s_cfg.create == NULL) {
+    if (!s_ready || s_cfg.create == NULL ||
+        (s_cfg.create_unavailable && s_cfg.create_unavailable(bytes))) {
         return false;
     }
     int32_t last = 0;
@@ -343,8 +400,8 @@ bool disks_create(int drive, uint32_t bytes, char *name, size_t len)
 
     const char *ext = s_cfg.extension_for ? s_cfg.extension_for(bytes) : s_cfg.new_extension;
     snprintf(name, len, "%s%04u%s", s_cfg.new_prefix, (unsigned)(last + 1), ext);
-    char path[sizeof(s_folder) + DISKS_NAME_LEN + 1];
-    snprintf(path, sizeof(path), "%s/%s", s_folder, name);
+    char path[sizeof(s_folder) + sizeof(ROMS) + DISKS_NAME_LEN + 1];
+    disks_path(path, sizeof(path), name);
     if (!s_cfg.create(path, bytes)) {
         return false;
     }
