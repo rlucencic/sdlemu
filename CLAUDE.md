@@ -55,9 +55,10 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   same). Instead, in each synced repo there: `git fetch`, then if `git
   merge-base --is-ancestor HEAD origin/main` and `git diff --name-only
   origin/main` lists nothing, `git reset -q origin/main` (HEAD and the
-  index moved, no file rewritten: ninja has nothing to do). A file listed
-  is a change the push hasn't got (an older sync, an edit on the Pi):
-  look at it first.
+  index moved, no file rewritten: ninja has nothing to do). Files listed
+  with `git status` clean: the Pi is only behind (not synced since), and
+  `git pull --ff-only` works. Listed and modified: a change the push
+  hasn't got (an edit on the Pi, an older sync): look at it first.
 - Or from the Mac (`~/Development` there too): `~/.ssh/config` gives
   `robert-pi5` the user `robert` (the Mac's login is another) and
   `XAuthLocation /opt/X11/bin/xauth` (macOS's ssh looks in `/usr/X11R6`);
