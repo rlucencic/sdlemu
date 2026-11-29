@@ -212,10 +212,19 @@ configure, and look at each machine's card (`curl .../api/status`).
 - **The setup screen's buttons are where they were last drawn**: clicks
   that come before a redraw (the console's `t`, quick ones) found the old
   page's buttons; a click now lays the page out first when it changed.
-- **esp32zx's typing**: `T` replaces what's still being typed and leaves
-  the key held at that moment down (the board's too); and the 128 and +3
-  editors take the first key after a report to clear it. Wait for one `T`
-  to end (6 frames a character) before the next.
+- **Typing queues** (2026-11-29): the cores' `X_type()` replaced what
+  was still being typed (the ZX, CPC, C64, IIGS, MSX, XL, Amiga; a key held
+  then stayed down: the C64's Shift garbled the next line) or dropped the
+  new text (the PC, QL, Electron, Oric: a SAVE sent after a line was lost),
+  on the boards too; the CoCo's and Archimedes' queued. Each adds to a ring
+  now, with an `X_typing()`: `T` lines can go back to back. Typists that
+  wait for the machine: the ZX till the ROM has taken each key (FLAGS bit
+  5: the 128 editor, busy after ENTER or with a report, took none and the
+  next key overwrote it), the XL till the OS empties CH, the PC while 8
+  keys wait in the BIOS's buffer, the CoCo and the Oric after ENTER; the
+  others' ROMs buffer keys. The Coupé types too (`coupe_type()`, the
+  ROM's key tables). The console runs one command at a time (stdin's
+  thread and each client's).
 - **Headless runs need the whole command line redirected**: `cd dir && nohup
   prog > log &` keeps the SSH session open (the `&&` list's subshell holds
   its output); `(cd dir && exec nohup prog) > log 2>&1 < /dev/null &`

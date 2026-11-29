@@ -164,7 +164,7 @@ static void print_choices(void)
     }
 }
 
-static void execute(char *line)
+static void run_command(char *line)
 {
     line[strcspn(line, "\r\n")] = 0;
     while (*line == ' ' || *line == '\t') {
@@ -271,6 +271,18 @@ static void execute(char *line)
     if (!t_said) {
         emu_console_printf("ok\n");
     }
+}
+
+/* One command at a time, from stdin's thread and each client's: the
+ * machines' commands are made for the boards' one console task (two T
+ * commands at once added to one machine's typing together)
+ */
+static void execute(char *line)
+{
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&lock);
+    run_command(line);
+    pthread_mutex_unlock(&lock);
 }
 
 /* Lines read from a file descriptor, not through stdio: a thread blocked in
