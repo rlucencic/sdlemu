@@ -266,16 +266,47 @@ void emu_info(emu_info_t *info)
 
 /* ---- Sound ----
  *
- * The machine's samples go into an SDL audio stream after each frame; the
- * clock paces the frames, and the stream's rate is nudged (half a percent
- * at most) to keep about MAX_QUEUE / 4 queued: the sound card's clock and
- * ours drift apart.
+ * The machine's samples go into an SDL audio stream after each frame. The
+ * clock paces the frames at the machine's whole number of frames a second,
+ * while its own frame rate differs a little (the C64's 50.125, the Macs'
+ * 60.15: up to a third of a percent more or fewer samples a second than
+ * audio_hz), and the sound card's clock drifts from ours: the stream's rate
+ * is corrected to keep a target queued (audio_hz / 16: ~60 ms). The
+ * correction has a part that follows the queue's error and one that adds
+ * the error up, which settles on the machine's own offset and leaves the
+ * queue at its target. (With the first part alone a slow machine's queue sat
+ * at half the target, and the card's pulls emptied it every few seconds: a
+ * hole of silence each time.)
+ * The card waits until the target is queued: at the start, after a pause
+ * (the setup screen, warp) and whenever the queue ran dry, so a sound isn't
+ * chopped by pulls that find too little.
  */
+
+#define AUDIO_KP    0.02f               /* the correction for an error of a whole target */
+#define AUDIO_KI    0.0016f             /* ... that much more a second it lasts (no overshoot) */
+#define AUDIO_MAX   0.01f               /* the correction at most, either way */
 
 static SDL_AudioStream *s_audio;
 static int s_volume = 77;               /* 0-100; the samples scaled by its square (0.6 by default, as the boards) */
 static bool s_muted;
-static float s_queue_avg;
+static bool s_audio_playing;            /* the card taking samples (else the queue filling first) */
+static float s_queue_avg;               /* the queue between frames, smoothed (samples) */
+static float s_rate_sum;                /* the correction's added-up part */
+static float s_rate = 1.0f;             /* the stream's frequency ratio, as last set */
+static unsigned s_audio_dry;            /* times the queue ran dry while playing (not pauses) */
+static uint64_t s_audio_last_ns;
+
+bool emu_audio_stats(float *queued_ms, float *correction, unsigned *dry, bool *playing)
+{
+    if (s_audio == NULL) {
+        return false;
+    }
+    *queued_ms = s_queue_avg * 1000.0f / M->audio_hz;
+    *correction = s_rate - 1.0f;
+    *dry = s_audio_dry;
+    *playing = s_audio_playing;
+    return true;
+}
 
 static void audio_gain(void)
 {
@@ -329,8 +360,7 @@ static void audio_open(void)
         EMU_LOGW(TAG, "no sound: %s", SDL_GetError());
         return;
     }
-    audio_gain();
-    SDL_ResumeAudioStreamDevice(s_audio);
+    audio_gain();                       /* (the card paused till the queue fills: audio_pump()) */
     if (M->audio_enable) {
         M->audio_enable(true);
     }
@@ -342,7 +372,9 @@ static void audio_pump(void)
     if (M->audio_render == NULL || s_audio == NULL) {
         return;
     }
+    int before = SDL_GetAudioStreamQueued(s_audio) / 4;    /* what the card left since the last frame */
     static int16_t buf[2 * 2048];
+    int put = 0;
     for (int i = 0; i < 64; i++) {
         int n = M->audio_render(buf, 2048);
         if (n <= 0) {
@@ -350,6 +382,7 @@ static void audio_pump(void)
         }
         if (!s_warp) {
             SDL_PutAudioStreamData(s_audio, buf, n * 4);
+            put += n;
         }
         if (n < 2048) {
             break;
@@ -357,16 +390,46 @@ static void audio_pump(void)
     }
     int queued = SDL_GetAudioStreamQueued(s_audio) / 4;
     int target = M->audio_hz / 16;      /* ~60 ms */
+    uint64_t now = now_ns();
+    float dt = s_audio_last_ns ? (float)(now - s_audio_last_ns) / 1e9f : 0.0f;
+    s_audio_last_ns = now;
+    bool steady = dt > 0.0f && dt < 0.1f && !s_warp;    /* a frame after a frame (not after a pause) */
     if (queued > target * 8) {
-        /* The device isn't taking it (none there, or held): start over */
+        /* The card isn't taking it (none there, or held): start over */
         SDL_ClearAudioStream(s_audio);
-        s_queue_avg = 0;
+        queued = before = 0;
+        steady = false;
+    }
+    if (s_audio_playing && before < target / 8) {
+        /* The card emptied the queue (a pause, warp, a stall; SDL's resampler
+         * keeps a few samples back, so not to 0): fill it again first
+         */
+        SDL_PauseAudioStreamDevice(s_audio);
+        s_audio_playing = false;
+        if (steady) {
+            s_audio_dry++;
+        }
+    }
+    if (!s_audio_playing) {
+        if (queued >= target) {
+            s_queue_avg = (float)target;    /* (the card takes its first pull at once: the level settles there) */
+            SDL_ResumeAudioStreamDevice(s_audio);
+            s_audio_playing = true;
+        }
         return;
     }
-    s_queue_avg += (queued - s_queue_avg) * 0.05f;
-    float ratio = 1.0f + 0.005f * (s_queue_avg - target) / target;
-    ratio = ratio < 0.995f ? 0.995f : ratio > 1.005f ? 1.005f : ratio;
-    SDL_SetAudioStreamFrequencyRatio(s_audio, ratio);
+    s_queue_avg += ((before + queued) / 2.0f - s_queue_avg) * 0.05f;    /* the level between frames */
+    float err = (s_queue_avg - target) / target;
+    if (steady) {
+        s_rate_sum += AUDIO_KI * err * dt;
+        s_rate_sum = s_rate_sum < -AUDIO_MAX ? -AUDIO_MAX : s_rate_sum > AUDIO_MAX ? AUDIO_MAX : s_rate_sum;
+    }
+    float ratio = 1.0f + s_rate_sum + AUDIO_KP * err;
+    ratio = ratio < 1.0f - AUDIO_MAX ? 1.0f - AUDIO_MAX : ratio > 1.0f + AUDIO_MAX ? 1.0f + AUDIO_MAX : ratio;
+    if (ratio != s_rate) {
+        SDL_SetAudioStreamFrequencyRatio(s_audio, ratio);
+        s_rate = ratio;
+    }
 }
 
 /* ---- The emulation thread ---- */

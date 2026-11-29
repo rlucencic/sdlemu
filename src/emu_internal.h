@@ -34,6 +34,11 @@ bool emu_screenshot(const char *path, char *made, size_t len);
 bool emu_choose(int row, int index);
 int emu_volume(void);
 bool emu_muted(void);
+/* The sound stream (false: none): the queue between frames, the rate's
+ * correction (0.01 a percent faster), the times it ran dry while playing,
+ * and whether the card plays (else the queue is filling first)
+ */
+bool emu_audio_stats(float *queued_ms, float *correction, unsigned *dry, bool *playing);
 void emu_set_volume(int volume);
 void emu_set_muted(bool muted);
 /* The status as the boards' /api/status has it (the machine's rows and drives) */

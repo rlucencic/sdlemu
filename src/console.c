@@ -109,6 +109,14 @@ static void print_info(void)
                        "%.1f C, %lu s\n",
                        emu_machine()->name, states[info.state], info.fps, info.speed, info.pictures, info.load[0],
                        info.load[1], info.temperature, (unsigned long)info.session_s);
+    float queued_ms, correction;
+    unsigned dry;
+    bool playing;
+    if (emu_audio_stats(&queued_ms, &correction, &dry, &playing)) {
+        emu_console_printf("sound: %s, %.0f ms queued, rate %+.3f%%, ran dry %u time%s\n",
+                           playing ? "playing" : "filling the queue", queued_ms, 100.0f * correction, dry,
+                           dry == 1 ? "" : "s");
+    }
     if (emu_message()[0]) {
         emu_console_printf("message: %s\n", emu_message());
     }

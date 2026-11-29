@@ -104,7 +104,15 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   (the setup screen; Start is `t 900 554`, Disks `t 112 554`, the first
   row's buttons at y 167), `warp on|off` (frames back to back: its speed
   in `i` is how many times real time it runs), `curl
-  http://robert-pi5.local:8080/api/status`.
+  http://robert-pi5.local:8080/api/status`. `i`'s sound line: the queue
+  (~62 ms), the stream's rate correction (the machine's frame-rate offset
+  once settled: C64 -0.25%, PAL MSX -0.33%, the XL +0.3%), how often it ran
+  dry while playing (0).
+- Hearing it without a monitor: the Pi's PipeWire plays into its Dummy
+  Output, and `pw-record --target <its id from wpctl status> -P '{
+  stream.capture.sink=true }' --rate 48000 --channels 2 --format s16 x.wav`
+  records it; a sound's pitch from an FFT (numpy is there), holes as runs
+  of exact zero inside it (2026-11-29: all 18 machines measured so).
 - Debugging: gdb on the Pi, or `gdb-multiarch` here with `target remote |
   ssh robert@robert-pi5 gdbserver - <program>` (`set sysroot target:`); the
   sources are at the same paths on both. The machines' debugger:
@@ -264,6 +272,21 @@ configure, and look at each machine's card (`curl .../api/status`).
   on the Linux PC. esp32electron's `keyboard.c` built clean on the boards
   and the host and warned on the Pi (a `maybe-uninitialized` it couldn't
   rule out): build a new port on the Pi before calling it clean.
+- **The sound queue sat low on machines slower than their frame rate**:
+  the clock paces frames at the machine's whole `mode.hz`, its own rate
+  differs (the C64's 50.125, the PAL MSX's 50.16, the Macs' 60.15: up to a
+  third of a percent fewer samples a second), and the stream's rate
+  followed the queue's error alone, so the queue settled at half its
+  ~60 ms target and the card's pulls (1024 frames at 44.1 kHz: 23 ms)
+  emptied it every 2-4 s: holes of 0.5-2.5 ms (the C64 6 in 25 s, the MSX
+  7 in 12 s). And the card played from an empty queue: the first quarter
+  second after the start (the Mac Plus's startup beep), the setup screen
+  or warp had a hole every pull. Now the correction adds the error up too
+  (the queue at its target, the correction at the machine's offset) and
+  the card waits for a target's worth: at the start, after a pause and
+  when it ran dry (a drained SDL stream reports 7 samples, not 0). The
+  pitches were right before and after (0.04-0.33% off from the pacing:
+  inaudible).
 
 ## To do
 
