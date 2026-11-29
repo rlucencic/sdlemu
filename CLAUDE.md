@@ -39,6 +39,7 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
 | `tools/console.sh` | Console commands to the Pi's emulator |
 | `tools/pi.ps1`, `tools/console.ps1` | The same from Windows (PowerShell 7.4+): the trees synced through git, not rsync |
 | `tools/capture.sh`, `tools/xwd2png.py` | The forwarded window as a PNG |
+| `tools/smoke.py`, `tests/smoke/` | The smoke test (run on the Pi): every machine headless with scratch data and settings, typed into (`T`, `u`), its picture against `tests/smoke/<machine>.png`; `--record` makes those, `--list` says which disk images a test needs (named in `~/sdlemu/smoke.conf`, not in git) |
 | `tools/data_folders.sh` | An old data folder's shared `roms/`, `floppies/`, `disks/`, `atari/` into the machines' own folders, and the CBM's, CoCo's, CPC's and MSX's cartridges into their `roms/` (run on the Pi; `-n` only says) |
 
 ## Developing (the user's setup)
@@ -171,7 +172,12 @@ doesn't have (`rom_store_is_rom()`; `rom_store_from_sd()` and
 `rom_store_source()`: on the Pi every ROM is from the data folder), and
 the build: the Musashi options in `sdkconfig.defaults`, files `-include`d
 by the sibling's `CMakeLists.txt`. Build the whole matrix with a fresh
-configure, and look at each machine's card (`curl .../api/status`).
+configure, look at each machine's card (`curl .../api/status`), and run
+the smoke test: `ssh robert-pi5 python3 Development/sdlemu/tools/smoke.py`
+(~7 minutes; `smoke.py zx cbm` some; a failed one's pictures and its
+differences in red in `/tmp/sdlemu-smoke/out` there). A reference changes
+only with a deliberate change to what the machine shows: `--record <it>`,
+look at the new picture, commit it.
 
 ## Lessons
 
@@ -285,6 +291,17 @@ configure, and look at each machine's card (`curl .../api/status`).
   on the Linux PC. esp32electron's `keyboard.c` built clean on the boards
   and the host and warned on the Pi (a `maybe-uninitialized` it couldn't
   rule out): build a new port on the Pi before calling it clean.
+- **A smoke test's picture must not depend on timing**: its first
+  references (2026-11-29) passed against themselves but two were wrong or
+  flaky. The Coupé's `k 2c` 8 s after the start sometimes came before the
+  ROM took keys, its line 10's "1" left the start-up screen instead, and
+  the reference recorded showed only "two" (seen at full size only after
+  every run "failed" with both lines right): boot in warp first. The
+  Amiga's two lines typed ahead came out in either order (the line's echo
+  and the last command's output, its ECHO loaded from the floppy): a line
+  at a time; and Ctrl-L cleared the CLI's window but upset the next line
+  (`echo "*Ec"` clears it). Look at each recorded reference at its own
+  size, and run the suite twice.
 - **The sound queue sat low on machines slower than their frame rate**:
   the clock paces frames at the machine's whole `mode.hz`, its own rate
   differs (the C64's 50.125, the PAL MSX's 50.16, the Macs' 60.15: up to a
