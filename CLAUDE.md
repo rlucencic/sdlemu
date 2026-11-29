@@ -4,8 +4,8 @@ The SDL 3 desktop side of the esp32emu family. The same CMake projects
 target Linux arm64 (including Raspberry Pi 5), Linux amd64 and macOS arm64.
 Users are `sdlzx`, `sdlcpc`, `sdlcbm`, `sdlcoco`, `sdlgs`, `sdlmsx`,
 `sdlxl`, `sdlste`, `sdlpc`, `sdlmac`, `sdlmac2`, `sdlmac3`, `sdlarc`,
-`sdlami`, `sdlql` and `sdlelectron`. Build the whole matrix for shared
-runtime changes.
+`sdlami`, `sdlql`, `sdlelectron` and `sdloric`. Build the whole matrix
+for shared runtime changes.
 
 An SDL machine project compiles its ESP32
 sibling's platform-independent core (`../esp32zx/components/zx`) and
@@ -83,10 +83,10 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   changing.
 - The data folder (`~/sdlemu` on the Pi; the boards' SD cards the same):
   a folder for each machine, the disk config's `.folder` (`zx cpc cbm coco
-  apple2gs msx xl st pc arc amiga ql electron`, the three Macs sharing
-  `mac`), its
-  images in it and its ROMs in its `roms/` (`emu_rom_dir()`, made at start;
-  copied from the esp32 projects' `roms/`, not in git). Since 2026-11-18
+  apple2gs msx xl st pc arc amiga ql electron oric`, the three Macs
+  sharing `mac`), its images in it and its ROMs in its `roms/`
+  (`emu_rom_dir()`, made at start; copied from the esp32 projects'
+  `roms/`, not in git). Since 2026-11-18
   the cartridges are in `roms/` too (the disk config's `cart_extensions`:
   the CBM's, CoCo's, CPC's and MSX's; `disks_path()` says where a name is,
   the lists show only those a drive `accepts()`, not the ROMs), and the
@@ -120,7 +120,7 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   in without the user's screen, real keys and clicks), here `xdotool
   imagemagick`.
 
-## Porting a machine (how the 15 went)
+## Porting a machine (how the 16 went)
 
 1. `git init` an `sdlX` beside the others; `tools/port_glue.py esp32X
    sdlX`, `tools/port_finish.py sdlX/src/main.c esp32X`, and
@@ -267,30 +267,9 @@ configure, and look at each machine's card (`curl .../api/status`).
 
 ## To do
 
-- **NEXT PLANNED IMPLEMENTATION — Oric Atmos (1984) emulator (`sdloric`)**,
-  after the Acorn Electron (`sdlelectron`, 2026-11-29: its CLAUDE.md says
-  what was checked).
-
-  Develop alongside `esp32oric` (ESP32-S3). Follow the existing sibling-project
-  layout by compiling the portable `esp32oric` machine core and integrating
-  with `sdlemu` through `emu_machine_t`. Optimize for Raspberry Pi 5 with
-  native display and audio output through SDL 3, USB and Bluetooth keyboard
-  support, and accurate timing for high software compatibility. Share
-  emulator design concepts, compatibility tests, and technical
-  documentation with `esp32oric` where practical.
-
-  - MOS 6502A CPU at 1 MHz, 48 KB RAM, 16 KB ROM, and memory banking.
-  - Oric ULA with accurate video attributes, 40×28 text, and 240×200
-    high-resolution graphics.
-  - AY-3-8912 three-channel sound and MOS 6522 VIA with timers and interrupts.
-  - Oric keyboard emulation and cassette support for TAP files.
-  - Required floppy support through the external Oric Microdisc expansion.
-    Use the shared controller, boot ROM, and 3-inch drive emulation. Mount
-    writable disk images through the SDL runtime and test booting DOS from
-    a system disk image and loading and saving files, including persistence
-    after remounting the image. [Oric Microdisc manual](https://www.museo8bits.com/biblioteca/oric/The%20Oric%20Microdisc%20Manual.pdf)
-  - Compatibility with Oric Atmos BASIC 1.1 and testing with original Oric
-    software.
+- Nothing planned. The Oric Atmos (`sdloric`, 2026-11-29: its CLAUDE.md
+  says what was checked) was the last item; of the ESP32 machines only
+  `esp32coupe` (SAM Coupé) has no desktop sibling.
 
 ## Working with the user
 
