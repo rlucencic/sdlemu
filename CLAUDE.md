@@ -97,8 +97,9 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   images by type, size and the Amiga's `RDSK` mark; now cartridges into
   `roms/` too), esp32emu's `tools/sd_folders.ps1 [-DryRun] E:\` does an SD
   card.
-- Driving it: `tools/console.sh 'i' 'T 10 PRINT 1\n' @4 's /tmp/x.png'`
-  (the machine's picture, then `scp`), `window /tmp/w.png` (the window as
+- Driving it: `tools/console.sh 'i' 'T 10 PRINT 1\n' u @1 's /tmp/x.png'`
+  (the machine's picture, then `scp`; `u` waits till the machine has typed
+  what `T` gave it, `@n` n seconds), `window /tmp/w.png` (the window as
   drawn, the setup screen too: headless works), `tools/capture.sh
   out.png` (a forwarded window as shown here; xwd), `setup` and `t x y`
   (the setup screen; Start is `t 900 554`, Disks `t 112 554`, the first
@@ -223,8 +224,11 @@ configure, and look at each machine's card (`curl .../api/status`).
   next key overwrote it), the XL till the OS empties CH, the PC while 8
   keys wait in the BIOS's buffer, the CoCo and the Oric after ENTER; the
   others' ROMs buffer keys. The Coupé types too (`coupe_type()`, the
-  ROM's key tables). The console runs one command at a time (stdin's
-  thread and each client's).
+  ROM's key tables), and so do the ST (`st_type()`: TOS's own key tables)
+  and the Macs (`mac_type()`: the US layout, a key once the Mac has taken
+  the last). The console runs one command at a time (stdin's thread and
+  each client's); its `u` waits, outside that, till the machine has typed
+  (`emu_machine_t.typing`; the boards' console has it too).
 - **Headless runs need the whole command line redirected**: `cd dir && nohup
   prog > log &` keeps the SSH session open (the `&&` list's subshell holds
   its output); `(cd dir && exec nohup prog) > log 2>&1 < /dev/null &`

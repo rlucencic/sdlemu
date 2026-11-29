@@ -106,6 +106,7 @@ static const emu_machine_t machine = {
     .choices = choices, .choice_count = 2,            /* the setup screen's rows */
     .disks = &disks,                                  /* drives, image kinds, blank sizes */
     .status = status, .console_command = console_command,
+    .typing = zx_typing,                              /* typing under way: the console's u waits */
     .shutdown = shutdown,                             /* flush disk images on shutdown */
 };
 

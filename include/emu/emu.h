@@ -122,6 +122,10 @@ typedef struct {
     void (*console_info)(char *buf, size_t len);
     /* Console lines the runtime doesn't know (e.g. 'R'); true if handled */
     bool (*console_command)(const char *line);
+    /* Whether text given to the machine's typing (its console's T) is still
+     * being typed: the console's u waits till it isn't. NULL: no typing.
+     */
+    bool (*typing)(void);
     /* Once a second from the stats thread (e.g. write a disk back) */
     void (*every_second)(void);
 

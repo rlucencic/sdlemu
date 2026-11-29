@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 #include "emu/console.h"
 #include "emu/emu.h"
@@ -70,6 +71,7 @@ static const char *const s_help =
     "setup              the setup screen open, or back to the machine\n"
     "t <x> <y>          a click on the setup screen (laid out 1024 x 600)\n"
     "warp [on|off]      as fast as it goes, no sound (Ctrl+Alt+W), or real speed\n"
+    "u [seconds]        until the machine has typed what T gave it (at most 60 s)\n"
     "q                  quit\n"
     "(anything else goes to the machine)\n";
 
@@ -273,13 +275,48 @@ static void run_command(char *line)
     }
 }
 
+/* u [seconds]: wait till the machine has typed what it was given (at most
+ * 60 s, or as said): "typed", "still typing after <n> s", or "no typing"
+ * (a machine without). The commands after it on this connection wait too.
+ */
+static void until_typed(const char *arg)
+{
+    const emu_machine_t *m = emu_machine();
+    double limit = 60;
+    sscanf(arg, "%lf", &limit);
+    if (m->typing == NULL) {
+        emu_console_printf("no typing\n");
+        return;
+    }
+    struct timespec start, now;
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    while (m->typing()) {
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if ((now.tv_sec - start.tv_sec) + (now.tv_nsec - start.tv_nsec) / 1e9 >= limit) {
+            emu_console_printf("still typing after %g s\n", limit);
+            return;
+        }
+        usleep(20 * 1000);
+    }
+    emu_console_printf("typed\n");
+}
+
 /* One command at a time, from stdin's thread and each client's: the
  * machines' commands are made for the boards' one console task (two T
- * commands at once added to one machine's typing together)
+ * commands at once added to one machine's typing together). A u waits
+ * outside: the others' commands go on meanwhile.
  */
 static void execute(char *line)
 {
     static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    line[strcspn(line, "\r\n")] = 0;
+    while (*line == ' ' || *line == '\t') {
+        line++;
+    }
+    if (line[0] == 'u' && (line[1] == 0 || line[1] == ' ')) {
+        until_typed(line + 1);
+        return;
+    }
     pthread_mutex_lock(&lock);
     run_command(line);
     pthread_mutex_unlock(&lock);
