@@ -195,6 +195,18 @@ void emu_quit(void)
     SDL_PushEvent(&e);
 }
 
+bool emu_warp(void)
+{
+    return s_warp;
+}
+
+void emu_set_warp(bool on)
+{
+    if (atomic_exchange(&s_warp, on) != on) {
+        EMU_LOGI(TAG, "%s", on ? "warp: as fast as it goes, no sound" : "real speed");
+    }
+}
+
 void emu_set_drive_info(const char *text)
 {
     pthread_mutex_lock(&s_info_lock);
@@ -1138,8 +1150,7 @@ static bool host_key(SDL_Scancode sc)
         grab(false);
         return true;
     case SDL_SCANCODE_W:
-        s_warp = !s_warp;
-        EMU_LOGI(TAG, "%s", s_warp ? "warp: as fast as it goes, no sound" : "real speed");
+        emu_set_warp(!s_warp);
         return true;
     case SDL_SCANCODE_S:
         if (emu_screenshot(NULL, made, sizeof(made))) {

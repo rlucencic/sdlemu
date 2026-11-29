@@ -19,6 +19,9 @@ static inline const char *emu_drive_colon(const char *drive_name)
 /* emu.c */
 bool emu_started(void);
 void emu_quit(void);
+/* Warp: frames as fast as they go, no sound (Ctrl+Alt+W, the console's warp) */
+bool emu_warp(void);
+void emu_set_warp(bool on);
 const char *emu_message(void);
 const char *emu_drive_info(void);
 /* The picture as last drawn, as a PNG (path NULL: the next free

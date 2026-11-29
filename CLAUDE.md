@@ -100,11 +100,19 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   drawn, the setup screen too: headless works), `tools/capture.sh
   out.png` (a forwarded window as shown here; xwd), `setup` and `t x y`
   (the setup screen; Start is `t 900 554`, Disks `t 112 554`, the first
-  row's buttons at y 167), `curl http://robert-pi5.local:8080/api/status`.
+  row's buttons at y 167), `warp on|off` (frames back to back: its speed
+  in `i` is how many times real time it runs), `curl
+  http://robert-pi5.local:8080/api/status`.
 - Debugging: gdb on the Pi, or `gdb-multiarch` here with `target remote |
   ssh robert@robert-pi5 gdbserver - <program>` (`set sysroot target:`); the
   sources are at the same paths on both. The machines' debugger:
   `--debug 6502` and an SSH tunnel.
+- Profiling: `perf` needs root on the Pi (`perf_event_paranoid` 4);
+  `docs/measurements/arm64-2026-11-28/sampler.c` preloaded instead
+  (`LD_PRELOAD`, SIGUSR1 starts it, SIGUSR2 writes the samples) and its
+  `report.py`; `measure.sh` there runs each machine on a workload, at real
+  speed and in warp. Where the machines stand on the Pi 5 (1-12% of a
+  core) and what ARM64 work could gain them: `docs/arm64-assessment-2026-11-28.md`.
 - Missing tools that would help (the user may install them): on the Pi
   `xvfb xdotool imagemagick x11-apps valgrind` (a virtual display to test
   in without the user's screen, real keys and clicks), here `xdotool

@@ -69,6 +69,7 @@ static const char *const s_help =
     "v [0-100|m]        volume, or mute / unmute\n"
     "setup              the setup screen open, or back to the machine\n"
     "t <x> <y>          a click on the setup screen (laid out 1024 x 600)\n"
+    "warp [on|off]      as fast as it goes, no sound (Ctrl+Alt+W), or real speed\n"
     "q                  quit\n"
     "(anything else goes to the machine)\n";
 
@@ -181,6 +182,10 @@ static void execute(char *line)
         }
     } else if (strcmp(line, "setup") == 0) {
         emu_ui_toggle();
+    } else if (strncmp(line, "warp", 4) == 0 && (line[4] == 0 || line[4] == ' ')) {
+        const char *how = line + 4 + strspn(line + 4, " ");
+        emu_set_warp(strcmp(how, "on") == 0 ? true : strcmp(how, "off") == 0 ? false : !emu_warp());
+        emu_console_printf("warp %s\n", emu_warp() ? "on: as fast as it goes, no sound" : "off: real speed");
     } else if (line[0] == 't' && line[1] == ' ') {
         int x, y;
         if (sscanf(line + 1, "%d %d", &x, &y) == 2) {

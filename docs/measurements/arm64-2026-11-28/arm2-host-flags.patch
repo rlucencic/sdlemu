@@ -1,0 +1,83 @@
+--- a/components/arm2/arm2.c	2026-11-06 20:27:46.260890696 +0100
++++ b/components/arm2/arm2.c	2026-11-28 23:15:13.246944054 +0100
+@@ -476,6 +476,53 @@
+            ((((a ^ b) & (a ^ r)) >> 31) ? ARM2_V : 0);
+ }
+ 
++#if defined(__aarch64__) && !defined(ARM2_PORTABLE_FLAGS)
++/* On an AArch64 host the ARM2's flags are the host's own: N, Z, C, V in
++ * bits 31-28 of the PSR and of NZCV, a subtraction's carry "no borrow" on
++ * both, SBC's "- !C" the same. An arithmetic instruction with S is the
++ * host's ADDS/ADCS/SUBS/SBCS, its flags read back whole with MRS.
++ */
++#define ARM2_HOST_FLAGS 1
++
++static inline uint32_t a64_adds(uint32_t a, uint32_t b, uint32_t *flags)
++{
++    uint32_t r;
++    uint64_t nzcv;
++    __asm__("adds %w0, %w2, %w3\n\tmrs %1, nzcv" : "=r"(r), "=r"(nzcv) : "r"(a), "r"(b) : "cc");
++    *flags = (uint32_t)nzcv;
++    return r;
++}
++
++static inline uint32_t a64_subs(uint32_t a, uint32_t b, uint32_t *flags)
++{
++    uint32_t r;
++    uint64_t nzcv;
++    __asm__("subs %w0, %w2, %w3\n\tmrs %1, nzcv" : "=r"(r), "=r"(nzcv) : "r"(a), "r"(b) : "cc");
++    *flags = (uint32_t)nzcv;
++    return r;
++}
++
++static inline uint32_t a64_adcs(uint32_t a, uint32_t b, uint32_t cin, uint32_t *flags)
++{
++    uint32_t r;
++    uint64_t nzcv;
++    __asm__("msr nzcv, %4\n\tadcs %w0, %w2, %w3\n\tmrs %1, nzcv"
++            : "=r"(r), "=r"(nzcv) : "r"(a), "r"(b), "r"((uint64_t)cin << 29) : "cc");
++    *flags = (uint32_t)nzcv;
++    return r;
++}
++
++static inline uint32_t a64_sbcs(uint32_t a, uint32_t b, uint32_t cin, uint32_t *flags)
++{
++    uint32_t r;
++    uint64_t nzcv;
++    __asm__("msr nzcv, %4\n\tsbcs %w0, %w2, %w3\n\tmrs %1, nzcv"
++            : "=r"(r), "=r"(nzcv) : "r"(a), "r"(b), "r"((uint64_t)cin << 29) : "cc");
++    *flags = (uint32_t)nzcv;
++    return r;
++}
++#endif
++
+ /* A data processing instruction: `opcode` (bits 24-21), operand 2's
+  * `form` and `s` (bit 20) are constants where it's inlined (arm2_run()
+  * has one for each, but for the rare shifts by a register)
+@@ -495,6 +542,18 @@
+     switch (opcode) {
+     case 0x0: r = a & b; goto logical;              /* AND */
+     case 0x1: r = a ^ b; goto logical;              /* EOR */
++#ifdef ARM2_HOST_FLAGS
++    case 0x2: r = s ? a64_subs(a, b, &flags) : a - b; break;                 /* SUB */
++    case 0x3: r = s ? a64_subs(b, a, &flags) : b - a; break;                 /* RSB */
++    case 0x4: r = s ? a64_adds(a, b, &flags) : a + b; break;                 /* ADD */
++    case 0x5: r = s ? a64_adcs(a, b, cin, &flags) : a + b + cin; break;      /* ADC */
++    case 0x6: r = s ? a64_sbcs(a, b, cin, &flags) : a - b - !cin; break;     /* SBC */
++    case 0x7: r = s ? a64_sbcs(b, a, cin, &flags) : b - a - !cin; break;     /* RSC */
++    case 0x8: r = a & b; goto test_logical;         /* TST */
++    case 0x9: r = a ^ b; goto test_logical;         /* TEQ */
++    case 0xA: r = s ? a64_subs(a, b, &flags) : a - b; goto test;             /* CMP */
++    case 0xB: r = s ? a64_adds(a, b, &flags) : a + b; goto test;             /* CMN */
++#else
+     case 0x2: r = a - b; flags = sub_flags(a, b, r, a >= b); break;            /* SUB */
+     case 0x3: r = b - a; flags = sub_flags(b, a, r, b >= a); break;            /* RSB */
+     case 0x4: r = a + b; flags = add_flags(a, b, r, r < a); break;             /* ADD */
+@@ -505,6 +564,7 @@
+     case 0x9: r = a ^ b; goto test_logical;         /* TEQ */
+     case 0xA: r = a - b; flags = sub_flags(a, b, r, a >= b); goto test;        /* CMP */
+     case 0xB: r = a + b; flags = add_flags(a, b, r, r < a); goto test;         /* CMN */
++#endif
+     case 0xC: r = a | b; goto logical;              /* ORR */
+     case 0xD: r = b; goto logical;                  /* MOV */
+     case 0xE: r = a & ~b; goto logical;             /* BIC */

@@ -1,0 +1,26 @@
+zx           real  100%: emulation   2.0% of a core, window   1.0% | warp   9233% ( 92.3x real time), window   1.0%
+cpc          real  100%: emulation   4.0% of a core, window   1.0% | warp   4640% ( 46.4x real time), window   1.0%
+c64          real  100%: emulation   1.0% of a core, window   1.0% | warp  11529% (115.3x real time), window  17.1%
+coco         real  100%: emulation   3.0% of a core, window   1.0% | warp   6552% ( 65.5x real time), window   1.0%
+gs           real  100%: emulation   3.0% of a core, window  11.0% | warp   4450% ( 44.5x real time), window  23.1%
+msx          real  100%: emulation   1.0% of a core, window   1.0% | warp  12367% (123.7x real time), window   1.0%
+xl           real  100%: emulation   3.8% of a core, window   1.0% | warp   4733% ( 47.3x real time), window   1.0%
+st           real  100%: emulation   2.0% of a core, window   1.0% | warp   7640% ( 76.4x real time), window   2.0%
+pc           real  100%: emulation   1.0% of a core, window  10.0% | warp  19004% (190.0x real time), window  17.9%
+mac          real  100%: emulation   2.0% of a core, window   1.0% | warp  11939% (119.4x real time), window   2.2%
+mac2         real  100%: emulation   3.2% of a core, window   1.0% | warp   4830% ( 48.3x real time), window  14.6%
+mac3         real  100%: emulation  12.0% of a core, window   1.0% | warp   1326% ( 13.3x real time), window   4.0%
+arc          real  100%: emulation   2.0% of a core, window   1.0% | warp  10349% (103.5x real time), window   1.0%
+a500         real  100%: emulation   1.0% of a core, window   1.0% | warp  14881% (148.8x real time), window   1.0%
+a1200        real  100%: emulation   3.2% of a core, window   1.1% | warp   4668% ( 46.7x real time), window  35.9%
+done
+# Rerun 2026-11-28 with the software loaded (above, gs stopped at "Check startup
+# device": sdlgs refused an image named by its path; a500 was in the CLI:
+# Aerial Racers is an A1200 title). These replace those two lines.
+gs           real  100%: emulation   3.0% of a core, window   1.0% | warp   7877% ( 78.8x real time), window   3.6%
+a500         real  100%: emulation   6.0% of a core, window   1.0% | warp   5408% ( 54.1x real time), window   1.0%
+a1200r       real  100%: emulation   3.0% of a core, window   1.0% | warp   7202% ( 72.0x real time), window   9.4%
+# The Archimedes with the ARM2 core's host flags (arm2-host-flags.patch), REAL=0,
+# twice each: the default build, then the patched one
+arc ref      warp 103.5x, 103.5x
+arc a64      warp 105.8x, 105.8x

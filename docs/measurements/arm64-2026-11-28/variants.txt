@@ -1,0 +1,109 @@
+a76 sdlzx: built in 5 s, 304296 bytes
+a76 sdlcbm: built in 24 s, 506424 bytes
+a76 sdlcoco: built in 6 s, 373840 bytes
+a76 sdlgs: built in 10 s, 448504 bytes
+a76 sdlpc: built in 36 s, 847072 bytes
+a76 sdlste: built in 18 s, 3370128 bytes
+a76 sdlmac3: built in 19 s, 3498504 bytes
+a76 sdlarc: built in 9 s, 503888 bytes
+a76 sdlami: built in 21 s, 3576496 bytes
+o3 sdlzx: built in 5 s, 368744 bytes
+o3 sdlcbm: built in 34 s, 570680 bytes
+o3 sdlcoco: built in 6 s, 372296 bytes
+o3 sdlgs: built in 13 s, 512824 bytes
+o3 sdlpc: built in 44 s, 910704 bytes
+o3 sdlste: built in 27 s, 3498904 bytes
+o3 sdlmac3: built in 26 s, 3628504 bytes
+o3 sdlarc: built in 12 s, 502520 bytes
+o3 sdlami: built in 28 s, 3705400 bytes
+lto sdlzx: built in 6 s, 295424 bytes
+lto sdlcbm: built in 22 s, 496936 bytes
+lto sdlcoco: built in 6 s, 362952 bytes
+lto sdlgs: built in 13 s, 430680 bytes
+lto sdlpc: built in 23 s, 704136 bytes
+lto sdlste: built in 14 s, 3379560 bytes
+lto sdlmac3: built in 13 s, 3508640 bytes
+lto sdlarc: built in 10 s, 493504 bytes
+lto sdlami: built in 16 s, 3583592 bytes
+clang sdlzx: built in 3 s, 306072 bytes
+clang sdlcbm: built in 17 s, 508632 bytes
+clang sdlcoco: built in 3 s, 376232 bytes
+clang sdlgs: built in 7 s, 451288 bytes
+clang sdlpc: built in 19 s, 850376 bytes
+clang sdlste: built in 11 s, 3499056 bytes
+clang sdlmac3: built in 16 s, 3760200 bytes
+clang sdlarc: built in 5 s, 505864 bytes
+clang sdlami: built in 13 s, 3640704 bytes
+pgo-gen sdlzx: built in 5 s, 713392 bytes
+pgo-gen sdlcbm: built in 32 s, 1128928 bytes
+pgo-gen sdlcoco: built in 6 s, 795120 bytes
+pgo-gen sdlgs: built in 12 s, 984496 bytes
+pgo-gen sdlpc: built in 43 s, 1619776 bytes
+pgo-gen sdlste: built in 27 s, 5295024 bytes
+pgo-gen sdlmac3: built in 30 s, 5421864 bytes
+pgo-gen sdlarc: built in 11 s, 918808 bytes
+pgo-gen sdlami: built in 33 s, 5596080 bytes
+pgo sdlzx: built in 4 s, 370976 bytes
+pgo sdlcbm: built in 24 s, 573112 bytes
+pgo sdlcoco: built in 5 s, 374992 bytes
+pgo sdlgs: built in 9 s, 515800 bytes
+pgo sdlpc: built in 36 s, 914696 bytes
+pgo sdlste: built in 18 s, 3436368 bytes
+pgo sdlmac3: built in 20 s, 3566984 bytes
+pgo sdlarc: built in 9 s, 504808 bytes
+pgo sdlami: built in 23 s, 3643744 bytes
+zx           real    -%: emulation     -% of a core, window     -% | warp   9229% ( 92.3x real time), window   1.0%
+c64          real    -%: emulation     -% of a core, window     -% | warp  11477% (114.8x real time), window  16.8%
+coco         real    -%: emulation     -% of a core, window     -% | warp   6560% ( 65.6x real time), window   1.0%
+gs           real    -%: emulation     -% of a core, window     -% | warp   8110% ( 81.1x real time), window   1.6%
+pc           real    -%: emulation     -% of a core, window     -% | warp  19284% (192.8x real time), window  16.6%
+st           real    -%: emulation     -% of a core, window     -% | warp   7634% ( 76.3x real time), window   2.0%
+mac3         real    -%: emulation     -% of a core, window     -% | warp   1329% ( 13.3x real time), window   4.0%
+arc          real    -%: emulation     -% of a core, window     -% | warp  10345% (103.5x real time), window   1.0%
+a1200        real    -%: emulation     -% of a core, window     -% | warp   4128% ( 41.3x real time), window  38.0%
+zx           real    -%: emulation     -% of a core, window     -% | warp   9070% ( 90.7x real time), window   1.0%
+c64          real    -%: emulation     -% of a core, window     -% | warp  11570% (115.7x real time), window  15.1%
+coco         real    -%: emulation     -% of a core, window     -% | warp   6573% ( 65.7x real time), window   1.0%
+gs           real    -%: emulation     -% of a core, window     -% | warp   8053% ( 80.5x real time), window   1.6%
+pc           real    -%: emulation     -% of a core, window     -% | warp  19171% (191.7x real time), window  18.0%
+st           real    -%: emulation     -% of a core, window     -% | warp   7587% ( 75.9x real time), window   2.0%
+mac3         real    -%: emulation     -% of a core, window     -% | warp   1340% ( 13.4x real time), window   4.0%
+arc          real    -%: emulation     -% of a core, window     -% | warp  10375% (103.8x real time), window   1.0%
+a1200        real    -%: emulation     -% of a core, window     -% | warp   4667% ( 46.7x real time), window  38.8%
+zx           real    -%: emulation     -% of a core, window     -% | warp   9169% ( 91.7x real time), window   1.0%
+c64          real    -%: emulation     -% of a core, window     -% | warp  12874% (128.7x real time), window  14.9%
+coco         real    -%: emulation     -% of a core, window     -% | warp   8164% ( 81.6x real time), window   1.0%
+gs           real    -%: emulation     -% of a core, window     -% | warp   8794% ( 87.9x real time), window   1.6%
+pc           real    -%: emulation     -% of a core, window     -% | warp  18788% (187.9x real time), window  16.0%
+st           real    -%: emulation     -% of a core, window     -% | warp   8614% ( 86.1x real time), window   2.0%
+mac3         real    -%: emulation     -% of a core, window     -% | warp   1272% ( 12.7x real time), window   4.0%
+arc          real    -%: emulation     -% of a core, window     -% | warp  10421% (104.2x real time), window   1.0%
+a1200        real    -%: emulation     -% of a core, window     -% | warp   4609% ( 46.1x real time), window  38.5%
+zx           real    -%: emulation     -% of a core, window     -% | warp   9571% ( 95.7x real time), window   1.0%
+c64          real    -%: emulation     -% of a core, window     -% | warp  11503% (115.0x real time), window  18.4%
+coco         real    -%: emulation     -% of a core, window     -% | warp   7218% ( 72.2x real time), window   1.0%
+gs           real    -%: emulation     -% of a core, window     -% | warp   8915% ( 89.2x real time), window   1.2%
+pc           real    -%: emulation     -% of a core, window     -% | warp  19289% (192.9x real time), window  19.6%
+st           real    -%: emulation     -% of a core, window     -% | warp   7969% ( 79.7x real time), window   2.0%
+mac3         real    -%: emulation     -% of a core, window     -% | warp   1338% ( 13.4x real time), window   4.1%
+arc          real    -%: emulation     -% of a core, window     -% | warp  10405% (104.0x real time), window   1.0%
+a1200        real    -%: emulation     -% of a core, window     -% | warp   4602% ( 46.0x real time), window  36.4%
+zx           real    -%: emulation     -% of a core, window     -% | warp   7873% ( 78.7x real time), window   1.0%
+c64          real    -%: emulation     -% of a core, window     -% | warp  11306% (113.1x real time), window  16.0%
+coco         real    -%: emulation     -% of a core, window     -% | warp   7848% ( 78.5x real time), window   1.0%
+gs           real    -%: emulation     -% of a core, window     -% | warp   8907% ( 89.1x real time), window   1.2%
+pc           real    -%: emulation     -% of a core, window     -% | warp  18794% (187.9x real time), window  14.0%
+st           real    -%: emulation     -% of a core, window     -% | warp   7149% ( 71.5x real time), window   2.0%
+mac3         real    -%: emulation     -% of a core, window     -% | warp   1168% ( 11.7x real time), window   3.9%
+arc          real    -%: emulation     -% of a core, window     -% | warp  10783% (107.8x real time), window   1.0%
+a1200        real    -%: emulation     -% of a core, window     -% | warp   4452% ( 44.5x real time), window  36.2%
+zx           real    -%: emulation     -% of a core, window     -% | warp   9603% ( 96.0x real time), window   1.0%
+c64          real    -%: emulation     -% of a core, window     -% | warp  13568% (135.7x real time), window  18.6%
+coco         real    -%: emulation     -% of a core, window     -% | warp   8829% ( 88.3x real time), window   1.0%
+gs           real    -%: emulation     -% of a core, window     -% | warp   9971% ( 99.7x real time), window   1.1%
+pc           real    -%: emulation     -% of a core, window     -% | warp  21409% (214.1x real time), window  16.9%
+st           real    -%: emulation     -% of a core, window     -% | warp   8256% ( 82.6x real time), window   2.0%
+mac3         real    -%: emulation     -% of a core, window     -% | warp   1410% ( 14.1x real time), window   4.1%
+arc          real    -%: emulation     -% of a core, window     -% | warp  11478% (114.8x real time), window   1.0%
+a1200        real    -%: emulation     -% of a core, window     -% | warp   5060% ( 50.6x real time), window  36.0%
+done

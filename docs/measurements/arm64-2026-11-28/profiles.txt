@@ -1,0 +1,402 @@
+##### zx
+8150 samples (1 kHz of CPU time: 8.2 s of CPU)
+  thread 42153: 8098 samples (99.4%)
+     42.3%  z80_step
+     21.1%  exec_op
+     14.8%  zx_run_frame
+      7.2%  zx_audio_render
+      5.4%  ula_run
+      2.9%  ula_io_contention
+      2.2%  input_rows
+      2.1%  alu
+      1.4%  io_in
+      0.2%  tape_inserted
+##### cpc
+8132 samples (1 kHz of CPU time: 8.1 s of CPU)
+  thread 42315: 8079 samples (99.3%)
+     25.1%  video_run
+     21.4%  z80_step
+     18.3%  exec_op
+     11.7%  render_char
+      7.9%  commit
+      7.0%  pixels8
+      2.6%  cpc_run_frame
+      2.5%  cpc_audio_render
+      1.4%  alu
+      0.8%  exec_xy
+##### c64
+12606 samples (1 kHz of CPU time: 12.6 s of CPU)
+  thread 42473: 4742 samples (37.6%)
+     32.0%  m6502_run
+     19.1%  vic_line_end
+     16.4%  env_clock
+      7.6%  cbm_audio_render
+      3.1%  vic_line_start
+      3.0%  osc_clock.part.0
+      3.0%  draw
+      2.9%  make_stalls
+      2.3%  commit_line
+      2.3%  drives_run
+  thread 42454: 1477 samples (11.7%)
+     37.8%  libgallium-26.0.8-1ubuntu0.3.so:__vaDriverInit_1_23@@libgallium-26.0.8-1ubuntu0.3.so
+     25.5%  libc.so.6:sem_trywait@@GLIBC_2.34
+     14.6%  libc.so.6:__xpg_strerror_r@@GLIBC_2.17
+     11.9%  libSDL3.so.0.4.2:SDL_DYNAPI_entry@@SDL3_0.0.0
+      2.3%  libgallium-26.0.8-1ubuntu0.3.so:_mesa_glapi_set_dispatch@@libgallium-26.0.8-1ubuntu0.3.so
+      1.4%  libc.so.6:pthread_cond_signal@@GLIBC_2.17
+      0.8%  cbm_render_line_rgb565
+      0.4%  libc.so.6:__lll_lock_wait_private@@GLIBC_PRIVATE
+      0.4%  libc.so.6:__libc_calloc@@GLIBC_2.17
+      0.3%  libGLdispatch.so.0.0.0:__glDispatchCheckMultithreaded
+  thread 42476: 1284 samples (10.2%)
+     99.7%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.3%  libc.so.6:pthread_create@GLIBC_2.17
+  thread 42470: 833 samples (6.6%)
+     99.6%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.1%  libc.so.6:_dl_mcount_wrapper@GLIBC_2.17
+      0.1%  libspa-support.so:?
+      0.1%  libpipewire-0.3.so.0.1602.0:pw_thread_loop_signal
+  thread 42475: 731 samples (5.8%)
+    100.0%  libc.so.6:sem_trywait@@GLIBC_2.34
+  thread 42474: 721 samples (5.7%)
+     98.6%  libc.so.6:sem_trywait@@GLIBC_2.34
+      1.2%  [vdso]
+      0.1%  libc.so.6:_IO_link_in@@GLIBC_2.17
+  thread 42471: 641 samples (5.1%)
+     99.8%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.2%  libpipewire-0.3.so.0.1602.0:pw_thread_loop_signal
+  thread 42459: 593 samples (4.7%)
+     99.2%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.3%  libspa-support.so:?
+      0.3%  libpipewire-0.3.so.0.1602.0:pw_thread_loop_signal
+      0.2%  libc.so.6:epoll_pwait@@GLIBC_2.17
+  thread 42460: 587 samples (4.7%)
+     99.8%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.2%  libc.so.6:epoll_pwait@@GLIBC_2.17
+  thread 42458: 501 samples (4.0%)
+    100.0%  libc.so.6:sem_trywait@@GLIBC_2.34
+  thread 42472: 493 samples (3.9%)
+     98.8%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.6%  libspa-audioconvert.so:spa_handle_factory_enum
+      0.4%  libspa-audioconvert.so:?
+      0.2%  libpipewire-0.3.so.0.1602.0:pw_thread_loop_signal
+##### coco
+8118 samples (1 kHz of CPU time: 8.1 s of CPU)
+  thread 42690: 8072 samples (99.4%)
+     33.8%  vdg_emit
+     19.1%  vdg_commit
+      8.9%  exec_page0
+      8.1%  column_op
+      6.3%  m6809_step
+      5.2%  m6809_run
+      3.2%  indexed.constprop.0
+      3.2%  draw
+      2.1%  one_frame
+      1.8%  advance
+##### gs
+8259 samples (1 kHz of CPU time: 8.3 s of CPU)
+  thread 47513: 7989 samples (96.7%)
+     40.2%  w65816_run
+     13.5%  rd
+      7.2%  line_same.constprop.0
+      4.7%  _clem_iwm_step
+      4.5%  wr
+      4.1%  gs_run_frame
+      2.9%  build_page
+      2.7%  clem_ensoniq_sync
+      2.4%  refill
+      2.2%  fetch_slow
+##### msx
+8133 samples (1 kHz of CPU time: 8.1 s of CPU)
+  thread 43108: 8082 samples (99.4%)
+     35.6%  z80_step
+     25.8%  exec_op
+     17.0%  msx_audio_render
+     11.8%  msx_run_frame
+      2.7%  vdp_irq
+      2.1%  vdp_line
+      1.8%  fetch16
+      1.5%  alu
+      0.7%  mem
+      0.4%  wr
+##### xl
+8114 samples (1 kHz of CPU time: 8.1 s of CPU)
+  thread 43265: 8057 samples (99.3%)
+     38.6%  xl_audio_render
+     28.7%  m6502_run
+     12.7%  rd_slow
+      8.1%  antic_begin_line
+      7.1%  ren_level
+      1.4%  gtia_end_line
+      1.1%  wr_slow
+      0.6%  xl_run_frame
+      0.4%  stall
+      0.3%  next_line
+##### st
+8245 samples (1 kHz of CPU time: 8.2 s of CPU)
+  thread 43422: 8043 samples (97.6%)
+     20.5%  slow_read16
+     20.2%  m68k_execute
+     11.1%  psg_render
+      8.1%  m68k_read_memory_16
+      4.2%  m68k_read_memory_32
+      3.6%  m68k_write_memory_16
+      2.6%  OPER_AY_DI_16
+      1.8%  mfp_advance
+      1.5%  st_audio_render
+      1.3%  m68k_op_movem_32_re_pd
+##### pc
+11807 samples (1 kHz of CPU time: 11.8 s of CPU)
+  thread 43634: 5469 samples (46.3%)
+     54.4%  op_186
+     26.1%  run_8086
+      4.6%  pit_gate2
+      4.5%  sound_mix
+      3.0%  muldiv
+      1.6%  sound_next_event
+      1.3%  pit_write
+      0.8%  dsp_command
+      0.4%  read_desc_at
+      0.4%  pm_interrupt
+  thread 43614: 1444 samples (12.2%)
+     37.2%  libgallium-26.0.8-1ubuntu0.3.so:__vaDriverInit_1_23@@libgallium-26.0.8-1ubuntu0.3.so
+     21.3%  libc.so.6:sem_trywait@@GLIBC_2.34
+     16.9%  libSDL3.so.0.4.2:SDL_DYNAPI_entry@@SDL3_0.0.0
+      8.2%  bios_int10
+      3.3%  libc.so.6:_dl_mcount_wrapper@GLIBC_2.17
+      2.6%  libgallium-26.0.8-1ubuntu0.3.so:_mesa_glapi_set_dispatch@@libgallium-26.0.8-1ubuntu0.3.so
+      2.4%  libc.so.6:pthread_cond_signal@@GLIBC_2.17
+      1.5%  libc.so.6:__xpg_strerror_r@@GLIBC_2.17
+      0.6%  libc.so.6:__lll_lock_wait_private@@GLIBC_PRIVATE
+      0.4%  libc.so.6:__default_morecore@GLIBC_2.17
+  thread 43620: 763 samples (6.5%)
+    100.0%  libc.so.6:sem_trywait@@GLIBC_2.34
+  thread 43632: 627 samples (5.3%)
+     97.4%  libc.so.6:sem_trywait@@GLIBC_2.34
+      2.2%  libspa-audioconvert.so:spa_handle_factory_enum
+      0.2%  libspa-audioconvert.so:?
+      0.2%  libspa-support.so:?
+  thread 43618: 534 samples (4.5%)
+    100.0%  libc.so.6:sem_trywait@@GLIBC_2.34
+  thread 43630: 509 samples (4.3%)
+     99.2%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.6%  libspa-support.so:?
+      0.2%  libpipewire-0.3.so.0.1602.0:pw_thread_loop_signal
+  thread 43636: 502 samples (4.3%)
+    100.0%  libc.so.6:sem_trywait@@GLIBC_2.34
+  thread 43631: 495 samples (4.2%)
+     99.8%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.2%  libspa-support.so:?
+  thread 43637: 430 samples (3.6%)
+     99.5%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.2%  libc.so.6:pthread_create@GLIBC_2.17
+      0.2%  libc.so.6:_dl_mcount_wrapper@GLIBC_2.17
+  thread 43619: 412 samples (3.5%)
+     98.8%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.5%  libspa-support.so:?
+      0.2%  libpipewire-0.3.so.0.1602.0:pw_thread_loop_signal
+      0.2%  libc.so.6:epoll_wait@@GLIBC_2.17
+      0.2%  libc.so.6:__pthread_mutex_lock@GLIBC_2.17
+  thread 43635: 353 samples (3.0%)
+     98.3%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.8%  [vdso]
+      0.3%  libc.so.6:__libc_alloca_cutoff@@GLIBC_PRIVATE
+      0.3%  _init
+      0.3%  libc.so.6:__nanosleep@@GLIBC_2.17
+  thread 43633: 268 samples (2.3%)
+     97.4%  libc.so.6:sem_trywait@@GLIBC_2.34
+      2.2%  out
+      0.4%  libc.so.6:sem_unlink@GLIBC_2.17
+##### mac
+8288 samples (1 kHz of CPU time: 8.3 s of CPU)
+  thread 43790: 7801 samples (94.1%)
+     33.1%  m68k_execute
+     22.1%  m68k_read_memory_16
+      7.7%  m68k_read_memory_32
+      3.5%  OPER_AY_DI_32
+      2.5%  m68k_write_memory_16
+      1.6%  m68k_op_move_32_pd_a
+      1.6%  m68k_op_movem_32_re_pd
+      1.2%  m68k_read_memory_8
+      1.2%  m68k_op_movem_32_er_pi
+      1.1%  m68k_write_memory_32
+  thread 43771: 214 samples (2.6%)
+     35.5%  mac_screen_signature
+     25.7%  libc.so.6:sem_trywait@@GLIBC_2.34
+     15.9%  libgallium-26.0.8-1ubuntu0.3.so:__vaDriverInit_1_23@@libgallium-26.0.8-1ubuntu0.3.so
+      7.5%  libSDL3.so.0.4.2:SDL_DYNAPI_entry@@SDL3_0.0.0
+      3.7%  libc.so.6:_dl_mcount_wrapper@GLIBC_2.17
+      2.3%  [vdso]
+      1.4%  libc.so.6:__pthread_mutex_trylock@GLIBC_2.17
+      1.4%  mac_render_line_rgb565
+      0.9%  libc.so.6:__pthread_mutex_lock@GLIBC_2.17
+      0.9%  libdbus-1.so.3.38.3:_dbus_connection_unref_unlocked@@LIBDBUS_PRIVATE_1.16.2
+##### mac2
+9353 samples (1 kHz of CPU time: 9.4 s of CPU)
+  thread 44056: 6357 samples (68.0%)
+     42.7%  m68k_execute
+     19.6%  m68k_read_memory_16
+      7.4%  m68k_read_memory_32
+      2.5%  m68k_write_memory_16
+      1.5%  m68k_op_movem_32_re_pd
+      1.3%  m68k_op_movea_32_di
+      1.3%  m68k_op_moveq_32
+      1.2%  m68k_write_memory_32
+      1.0%  m68k_op_move_32_pd_a
+      0.9%  asc_frame_end
+  thread 44037: 965 samples (10.3%)
+     54.1%  libgallium-26.0.8-1ubuntu0.3.so:__vaDriverInit_1_23@@libgallium-26.0.8-1ubuntu0.3.so
+     16.8%  lc_render_line
+     12.5%  libSDL3.so.0.4.2:SDL_DYNAPI_entry@@SDL3_0.0.0
+     10.8%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.8%  libgallium-26.0.8-1ubuntu0.3.so:_mesa_glapi_set_dispatch@@libgallium-26.0.8-1ubuntu0.3.so
+      0.5%  libc.so.6:__lll_lock_wake_private@@GLIBC_PRIVATE
+      0.5%  libc.so.6:__xpg_strerror_r@@GLIBC_2.17
+      0.3%  libc.so.6:pthread_cond_signal@@GLIBC_2.17
+      0.3%  libgallium-26.0.8-1ubuntu0.3.so:std::vector<unsigned int, std::allocator<unsigned int> >::
+      0.2%  libdbus-1.so.3.38.3:_dbus_rmutex_unlock@@LIBDBUS_PRIVATE_1.16.2
+  thread 44043: 485 samples (5.2%)
+    100.0%  libc.so.6:sem_trywait@@GLIBC_2.34
+  thread 44059: 343 samples (3.7%)
+     99.7%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.3%  libc.so.6:pthread_create@GLIBC_2.17
+  thread 44053: 304 samples (3.3%)
+     99.7%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.3%  libspa-support.so:?
+  thread 44042: 270 samples (2.9%)
+     99.3%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.4%  libpipewire-0.3.so.0.1602.0:pw_thread_loop_signal
+      0.4%  libspa-support.so:?
+  thread 44054: 224 samples (2.4%)
+     99.1%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.9%  libc.so.6:__libc_alloca_cutoff@@GLIBC_PRIVATE
+##### mac3
+8481 samples (1 kHz of CPU time: 8.5 s of CPU)
+  thread 44264: 7793 samples (91.9%)
+     27.6%  m68k_execute
+      9.5%  m68k_read_memory_16
+      8.1%  m68ki_read_16_fc
+      7.8%  m68k_read_memory_32
+      4.9%  m68ki_read_32_fc
+      3.5%  mac_read_instr_16
+      3.0%  m68ki_write_16_fc
+      2.8%  m68k_op_movem_32_re_pd
+      1.9%  m68k_write_memory_16
+      1.7%  m68ki_write_32_fc
+  thread 44245: 258 samples (3.0%)
+     49.6%  libgallium-26.0.8-1ubuntu0.3.so:__vaDriverInit_1_23@@libgallium-26.0.8-1ubuntu0.3.so
+     23.3%  libc.so.6:sem_trywait@@GLIBC_2.34
+     10.9%  libSDL3.so.0.4.2:SDL_DYNAPI_entry@@SDL3_0.0.0
+      8.1%  video_render_line
+      1.2%  libc.so.6:_dl_mcount_wrapper@GLIBC_2.17
+      0.8%  libc.so.6:__pthread_mutex_lock@GLIBC_2.17
+      0.8%  libgallium-26.0.8-1ubuntu0.3.so:_mesa_glapi_set_dispatch@@libgallium-26.0.8-1ubuntu0.3.so
+      0.8%  libdbus-1.so.3.38.3:_dbus_get_local_machine_uuid_encoded@@LIBDBUS_PRIVATE_1.16.2
+      0.4%  [anon]
+      0.4%  libc.so.6:pthread_cond_signal@@GLIBC_2.17
+##### arc
+8133 samples (1 kHz of CPU time: 8.1 s of CPU)
+  thread 44472: 8094 samples (99.5%)
+     91.6%  arm2_run
+      5.6%  sound_run
+      1.4%  vidc_line_end
+      0.5%  arc_audio_render
+      0.4%  arc_run_frame
+      0.2%  enter_mode
+      0.1%  keyboard_event
+      0.0%  fdc_next_event
+      0.0%  libc.so.6:__pthread_mutex_lock@GLIBC_2.17
+      0.0%  ioc_next_event
+##### a500
+8136 samples (1 kHz of CPU time: 8.1 s of CPU)
+  thread 47614: 8112 samples (99.7%)
+     28.8%  prefetch16
+     11.8%  m68k_execute
+      8.0%  m68k_read_memory_16
+      7.3%  audio_line
+      4.9%  display_fetch
+      3.6%  display_line_end
+      3.1%  m68k_read_memory_32
+      2.5%  display_line_start
+      2.1%  m68k_read_immediate_16
+      2.0%  m68k_write_memory_32
+##### a1200
+11033 samples (1 kHz of CPU time: 11.0 s of CPU)
+  thread 44997: 4723 samples (42.8%)
+     14.3%  audio_line
+     14.3%  m68k_host_run
+      8.4%  display_fetch
+      6.1%  display_line_end
+      4.4%  m68k_read_immediate_16
+      2.5%  pass_on.constprop.0
+      2.4%  blit_area
+      2.3%  display_line_start
+      2.0%  m68k_read_memory_32
+      1.6%  amiga_run_frame
+  thread 44978: 2613 samples (23.7%)
+     57.2%  libgallium-26.0.8-1ubuntu0.3.so:__vaDriverInit_1_23@@libgallium-26.0.8-1ubuntu0.3.so
+     16.3%  libSDL3.so.0.4.2:SDL_DYNAPI_entry@@SDL3_0.0.0
+     10.5%  render
+      9.5%  libc.so.6:sem_trywait@@GLIBC_2.34
+      3.3%  libc.so.6:__xpg_strerror_r@@GLIBC_2.17
+      0.8%  libgallium-26.0.8-1ubuntu0.3.so:_mesa_glapi_set_dispatch@@libgallium-26.0.8-1ubuntu0.3.so
+      0.3%  libc.so.6:__lll_lock_wait_private@@GLIBC_PRIVATE
+      0.2%  libc.so.6:pthread_cond_signal@@GLIBC_2.17
+      0.2%  libc.so.6:__lll_lock_wake_private@@GLIBC_PRIVATE
+      0.2%  delays
+  thread 44995: 585 samples (5.3%)
+     99.3%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.5%  libspa-support.so:?
+      0.2%  libc.so.6:__errno_location@@GLIBC_2.17
+  thread 44982: 551 samples (5.0%)
+    100.0%  libc.so.6:sem_trywait@@GLIBC_2.34
+  thread 44984: 465 samples (4.2%)
+     99.1%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.9%  libspa-support.so:?
+  thread 45000: 376 samples (3.4%)
+     99.2%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.8%  libc.so.6:pthread_create@GLIBC_2.17
+  thread 44983: 375 samples (3.4%)
+     99.5%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.3%  libc.so.6:__errno_location@@GLIBC_2.17
+      0.3%  libspa-support.so:?
+  thread 44996: 367 samples (3.3%)
+     97.5%  libc.so.6:sem_trywait@@GLIBC_2.34
+      1.1%  libspa-audioconvert.so:spa_handle_factory_enum
+      0.5%  libpipewire-0.3.so.0.1602.0:pw_thread_loop_signal
+      0.3%  libspa-audioconvert.so:?
+      0.3%  libspa-support.so:?
+      0.3%  libpipewire-0.3.so.0.1602.0:pw_reallocarray
+  thread 44999: 364 samples (3.3%)
+    100.0%  libc.so.6:sem_trywait@@GLIBC_2.34
+  thread 44994: 359 samples (3.3%)
+     99.7%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.3%  libspa-support.so:?
+  thread 44998: 252 samples (2.3%)
+     99.2%  libc.so.6:sem_trywait@@GLIBC_2.34
+      0.4%  [vdso]
+      0.4%  emulation_thread
+##### a1200r
+8697 samples (1 kHz of CPU time: 8.7 s of CPU)
+  thread 47715: 7194 samples (82.7%)
+     19.8%  audio_line
+     10.8%  display_fetch
+      5.9%  display_line_end
+      4.9%  pass_on.constprop.0
+      4.7%  m68k_host_run
+      3.1%  wait_skip
+      3.0%  kept
+      2.9%  loops
+      2.8%  read_reg
+      2.7%  amiga_peek16
+  thread 47696: 606 samples (7.0%)
+     58.1%  libgallium-26.0.8-1ubuntu0.3.so:__vaDriverInit_1_23@@libgallium-26.0.8-1ubuntu0.3.so
+     17.7%  libSDL3.so.0.4.2:SDL_DYNAPI_entry@@SDL3_0.0.0
+      9.2%  render
+      5.6%  libc.so.6:sem_trywait@@GLIBC_2.34
+      5.1%  libc.so.6:__xpg_strerror_r@@GLIBC_2.17
+      0.8%  libgallium-26.0.8-1ubuntu0.3.so:_mesa_glapi_set_dispatch@@libgallium-26.0.8-1ubuntu0.3.so
+      0.5%  libc.so.6:__lll_lock_wake_private@@GLIBC_PRIVATE
+      0.3%  libc.so.6:__pthread_mutex_lock@GLIBC_2.17
+      0.3%  libc.so.6:__pthread_mutex_trylock@GLIBC_2.17
+      0.3%  libSDL3.so.0.4.2:?
