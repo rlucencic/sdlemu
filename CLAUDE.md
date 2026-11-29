@@ -4,7 +4,8 @@ The SDL 3 desktop side of the esp32emu family. The same CMake projects
 target Linux arm64 (including Raspberry Pi 5), Linux amd64 and macOS arm64.
 Users are `sdlzx`, `sdlcpc`, `sdlcbm`, `sdlcoco`, `sdlgs`, `sdlmsx`,
 `sdlxl`, `sdlste`, `sdlpc`, `sdlmac`, `sdlmac2`, `sdlmac3`, `sdlarc`,
-`sdlami` and `sdlql`. Build the whole matrix for shared runtime changes.
+`sdlami`, `sdlql` and `sdlelectron`. Build the whole matrix for shared
+runtime changes.
 
 An SDL machine project compiles its ESP32
 sibling's platform-independent core (`../esp32zx/components/zx`) and
@@ -82,7 +83,8 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   changing.
 - The data folder (`~/sdlemu` on the Pi; the boards' SD cards the same):
   a folder for each machine, the disk config's `.folder` (`zx cpc cbm coco
-  apple2gs msx xl st pc arc amiga ql`, the three Macs sharing `mac`), its
+  apple2gs msx xl st pc arc amiga ql electron`, the three Macs sharing
+  `mac`), its
   images in it and its ROMs in its `roms/` (`emu_rom_dir()`, made at start;
   copied from the esp32 projects' `roms/`, not in git). Since 2026-11-18
   the cartridges are in `roms/` too (the disk config's `cart_extensions`:
@@ -118,7 +120,7 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   in without the user's screen, real keys and clicks), here `xdotool
   imagemagick`.
 
-## Porting a machine (how the 14 went)
+## Porting a machine (how the 15 went)
 
 1. `git init` an `sdlX` beside the others; `tools/port_glue.py esp32X
    sdlX`, `tools/port_finish.py sdlX/src/main.c esp32X`, and
@@ -258,31 +260,16 @@ configure, and look at each machine's card (`curl .../api/status`).
   tools (esp32ste's `scrollboot.py check`) as bits repeated, so one of
   the STE's greys came out 139 here, 140 there: every pixel of it
   "wrong". Map such a colour before comparing.
+- **The Pi's GCC is the newest**: 15.2 there, 14.2 for the boards, 13.3
+  on the Linux PC. esp32electron's `keyboard.c` built clean on the boards
+  and the host and warned on the Pi (a `maybe-uninitialized` it couldn't
+  rule out): build a new port on the Pi before calling it clean.
 
 ## To do
 
-- **NEXT PLANNED IMPLEMENTATION — Acorn Electron (1983) emulator
-  (`sdlelectron`)**, after the Sinclair QL (`sdlql`, 2026-11-29: its
-  CLAUDE.md says what was checked).
-
-  Develop for the SDL desktop runtime alongside `esp32electron` (ESP32-S3). Compile
-  its portable machine core and shared `m6502` core, and use `emu_machine_t`
-  to connect with the SDL 3 display, audio, and keyboard. Share
-  compatibility tests with the ESP32-S3 project.
-
-  - 6502A with ULA-controlled timing, including 2 MHz ROM accesses, 1 MHz
-    RAM accesses, and video contention in modes 0–3.
-  - 32 KB RAM, 32 KB ROM, Acorn MOS, and BBC BASIC.
-  - Screen modes 0–6, single-channel sound, and keyboard emulation.
-  - Cassette loading from UEF images and compatibility tests with original
-    Electron software. Consider Plus 1 support after the base machine.
-  - Required floppy support through the Acorn Plus 3 expansion. Use the
-    shared controller, ADFS ROM, and 3½-inch drive emulation. Mount writable
-    disk images through the SDL runtime and test cataloguing, loading, and
-    saving through ADFS, including persistence after remounting the image.
-    The expansion also supported an external 5¼-inch drive. [Acorn Plus 3 user guide](https://chrisacorns.computinghistory.org.uk/docs/Acorn/Manuals/Acorn_Plus3UG.pdf)
-
-- **Oric Atmos (1984) emulator (`sdloric`)** follows the Acorn Electron.
+- **NEXT PLANNED IMPLEMENTATION — Oric Atmos (1984) emulator (`sdloric`)**,
+  after the Acorn Electron (`sdlelectron`, 2026-11-29: its CLAUDE.md says
+  what was checked).
 
   Develop alongside `esp32oric` (ESP32-S3). Follow the existing sibling-project
   layout by compiling the portable `esp32oric` machine core and integrating
