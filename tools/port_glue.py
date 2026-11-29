@@ -81,8 +81,12 @@ def port(text):
                 "esp_heap_caps.h", "esp_timer.h", "esp_system.h", "esp_attr.h", "esp_psram.h"):
         text = text.replace(f'#include "{inc}"\n', "")
     text = text.replace('#include "esp_log.h"', '#include "emu/log.h"')
-    text = re.sub(r'#include "nvs(_flash)?\.h"\n', "", text)
-    if "nvs_open(" in text:
+    nvs_include = r'#include "nvs(_flash)?\.h"\n'
+    if "nvs_open(" in text and '#include "emu/log.h"' not in text:
+        # no log include to follow (esp32coupe's main.c): in the first NVS include's place
+        text = re.sub(nvs_include, '#include "emu/nvs.h"\n', text, count=1)
+    text = re.sub(nvs_include, "", text)
+    if "nvs_open(" in text and '#include "emu/nvs.h"' not in text:
         text = text.replace('#include "emu/log.h"', '#include "emu/log.h"\n#include "emu/nvs.h"', 1)
     text = re.sub(r"\bESP_LOG([EWIDV])\(", r"EMU_LOG\1(", text)
     text = re.sub(r"vTaskDelay\(pdMS_TO_TICKS\(([^()]*(?:\([^()]*\))?[^()]*)\)\)", r"usleep((\1) * 1000)", text)

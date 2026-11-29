@@ -4,8 +4,8 @@ The SDL 3 desktop side of the esp32emu family. The same CMake projects
 target Linux arm64 (including Raspberry Pi 5), Linux amd64 and macOS arm64.
 Users are `sdlzx`, `sdlcpc`, `sdlcbm`, `sdlcoco`, `sdlgs`, `sdlmsx`,
 `sdlxl`, `sdlste`, `sdlpc`, `sdlmac`, `sdlmac2`, `sdlmac3`, `sdlarc`,
-`sdlami`, `sdlql`, `sdlelectron` and `sdloric`. Build the whole matrix
-for shared runtime changes.
+`sdlami`, `sdlql`, `sdlelectron`, `sdloric` and `sdlcoupe`. Build the
+whole matrix for shared runtime changes.
 
 An SDL machine project compiles its ESP32
 sibling's platform-independent core (`../esp32zx/components/zx`) and
@@ -83,8 +83,8 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   changing.
 - The data folder (`~/sdlemu` on the Pi; the boards' SD cards the same):
   a folder for each machine, the disk config's `.folder` (`zx cpc cbm coco
-  apple2gs msx xl st pc arc amiga ql electron oric`, the three Macs
-  sharing `mac`), its images in it and its ROMs in its `roms/`
+  apple2gs msx xl st pc arc amiga ql electron oric coupe`, the three
+  Macs sharing `mac`), its images in it and its ROMs in its `roms/`
   (`emu_rom_dir()`, made at start; copied from the esp32 projects'
   `roms/`, not in git). Since 2026-11-18
   the cartridges are in `roms/` too (the disk config's `cart_extensions`:
@@ -120,7 +120,7 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   in without the user's screen, real keys and clicks), here `xdotool
   imagemagick`.
 
-## Porting a machine (how the 16 went)
+## Porting a machine (how the 17 went)
 
 1. `git init` an `sdlX` beside the others; `tools/port_glue.py esp32X
    sdlX`, `tools/port_finish.py sdlX/src/main.c esp32X`, and
@@ -267,9 +267,9 @@ configure, and look at each machine's card (`curl .../api/status`).
 
 ## To do
 
-- Nothing planned. The Oric Atmos (`sdloric`, 2026-11-29: its CLAUDE.md
-  says what was checked) was the last item; of the ESP32 machines only
-  `esp32coupe` (SAM Coupé) has no desktop sibling.
+- Nothing planned. Every ESP32 machine has its desktop sibling now, the
+  SAM Coupé (`sdlcoupe`, 2026-11-29: its CLAUDE.md says what was checked)
+  the last.
 
 ## Working with the user
 
