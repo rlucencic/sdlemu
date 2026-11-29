@@ -3,8 +3,8 @@
 The SDL 3 desktop side of the esp32emu family. The same CMake projects
 target Linux arm64 (including Raspberry Pi 5), Linux amd64 and macOS arm64.
 Users are `sdlzx`, `sdlcpc`, `sdlcbm`, `sdlcoco`, `sdlgs`, `sdlmsx`,
-`sdlxl`, `sdlste`, `sdlpc`, `sdlmac`, `sdlmac2`, `sdlmac3`, `sdlarc`
-and `sdlami`. Build the whole matrix for shared runtime changes.
+`sdlxl`, `sdlste`, `sdlpc`, `sdlmac`, `sdlmac2`, `sdlmac3`, `sdlarc`,
+`sdlami` and `sdlql`. Build the whole matrix for shared runtime changes.
 
 An SDL machine project compiles its ESP32
 sibling's platform-independent core (`../esp32zx/components/zx`) and
@@ -82,7 +82,7 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   changing.
 - The data folder (`~/sdlemu` on the Pi; the boards' SD cards the same):
   a folder for each machine, the disk config's `.folder` (`zx cpc cbm coco
-  apple2gs msx xl st pc arc amiga`, the three Macs sharing `mac`), its
+  apple2gs msx xl st pc arc amiga ql`, the three Macs sharing `mac`), its
   images in it and its ROMs in its `roms/` (`emu_rom_dir()`, made at start;
   copied from the esp32 projects' `roms/`, not in git). Since 2026-11-18
   the cartridges are in `roms/` too (the disk config's `cart_extensions`:
@@ -118,7 +118,7 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   in without the user's screen, real keys and clicks), here `xdotool
   imagemagick`.
 
-## Porting a machine (how the 13 went)
+## Porting a machine (how the 14 went)
 
 1. `git init` an `sdlX` beside the others; `tools/port_glue.py esp32X
    sdlX`, `tools/port_finish.py sdlX/src/main.c esp32X`, and
@@ -138,7 +138,10 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
 4. The core's `#ifndef ESP_PLATFORM` parts are its host test build's: they
    are compiled here too and may want symbols the host harness defines
    (esp32gs's `gs_host_*` switches, esp32ami's `ami_host_watch_hit()`):
-   defined in the glue as the boards behave.
+   defined in the glue as the boards behave. Or they behave as the host
+   test wants, not as a machine should: esp32ql's clock counted the
+   emulated time (runs repeat), so the core took a define for the boards'
+   `time(NULL)` (`QL_WALL_CLOCK`, sdlql's CMakeLists.txt).
 5. ROMs to the machine's `~/sdlemu/<folder>/roms` on the Pi (`scp` from
    the esp32 project's `roms/`), `tools/pi.sh sdlX build`, `headless`,
    `console.sh`, `shot`.
@@ -250,25 +253,17 @@ configure, and look at each machine's card (`curl .../api/status`).
   `CMakeLists.txt` when following it.
 - Pipewire on the Pi without a monitor plays into `auto_null`: the sound
   runs (the stream is there) but nothing is heard.
+- **The screenshots' colours are rounded, the boards' tools' bits
+  repeated**: `png.c` widens RGB565 as `c * 255 / 31`, the esp32 host
+  tools (esp32ste's `scrollboot.py check`) as bits repeated, so one of
+  the STE's greys came out 139 here, 140 there: every pixel of it
+  "wrong". Map such a colour before comparing.
 
 ## To do
 
-- **NEXT PLANNED IMPLEMENTATION — Sinclair QL (1984) emulator (`sdlql`)**
-
-  Develop for the SDL desktop runtime alongside `esp32ql` (ESP32-S3). Compile its
-  portable QL machine core and use `emu_machine_t` for SDL 3 display, audio,
-  and keyboard input. Share compatibility tests with the ESP32-S3 project.
-
-  - Motorola 68008 at 7.5 MHz, with the shared Musashi core as the starting
-    point for the instruction set and QL-specific timing for the 8-bit bus.
-  - 128 KB RAM, 48 KB ROM, and ZX8301 video and memory control. Support
-    512×256 four-colour and 256×256 eight-colour display modes.
-  - ZX8302 peripheral control, Intel 8049 keyboard and sound behaviour,
-    and both built-in Microdrives with cartridge image support.
-  - Boot QDOS into SuperBASIC and test original software, including loading
-    and saving a document in Psion Quill.
-
-- **Acorn Electron (1983) emulator (`sdlelectron`)** follows the Sinclair QL.
+- **NEXT PLANNED IMPLEMENTATION — Acorn Electron (1983) emulator
+  (`sdlelectron`)**, after the Sinclair QL (`sdlql`, 2026-11-29: its
+  CLAUDE.md says what was checked).
 
   Develop for the SDL desktop runtime alongside `esp32electron` (ESP32-S3). Compile
   its portable machine core and shared `m6502` core, and use `emu_machine_t`

@@ -83,6 +83,11 @@ typedef struct {
     void (*screen_mode)(emu_screen_t *mode);
     uint32_t (*screen_signature)(void);     /* changes when the picture does */
     void (*render_line)(int y, uint16_t *dst);      /* RGB565, mode.width pixels */
+    /* The boards' presenter: a key for line y, changing whenever what
+     * render_line(y) gives does (esp32emu's emu.h). Not used on the Pi: the
+     * window renders a picture whole when its signature changed.
+     */
+    uint32_t (*line_key)(int y);
 
     /* Sound, 16-bit stereo (render NULL: none) */
     int audio_hz;
