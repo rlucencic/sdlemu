@@ -359,15 +359,13 @@ look at the new picture, commit it.
   asked is made again with no graphics library and the software renderer
   (`open_software_window()`; `SDL_RENDER_DRIVER=nosuch` forces it). And
   esp32ami's host section `jitstate` (2026-11-27) is no Mach-O name
-  (`__DATA,jitstate` there): sdlami hadn't built on macOS since.
+  (`__DATA,jitstate` there): sdlami hadn't built on macOS since. And
+  sdlpc's and sdlarc's picture copiers waited on POSIX unnamed
+  semaphores, which macOS hasn't got (`sem_init()` deprecated, and it
+  fails): their copier thread never started there and the core copied
+  each frame in the emulation thread. SDL's semaphores now.
 
 ## To do
-
-- The build check's last warnings, macOS's alone (2026-11-30; the cores'
-  fixed that day): sdlpc's and sdlarc's picture copier waits on a POSIX
-  unnamed semaphore, which macOS hasn't got (`sem_init()` deprecated,
-  and it fails): there the copier thread never starts and the core copies
-  each frame in the emulation thread. SDL's semaphores would do.
 
 - A real gamepad on the Pi (only SDL's virtual ones so far), and
   keyboard plus pad holding the same key (counted: needs real keys,
