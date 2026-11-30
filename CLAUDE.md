@@ -70,6 +70,19 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   XQuartz is the X server (`brew install --cask xquartz`), `pi.sh run`
   starts it and has SDL draw in software. `capture.sh` wants
   `PATH=/opt/X11/bin:$PATH` and Python's PIL there.
+- Or on the Linux PC itself (x86-64, Ubuntu 24.04 base, X11 on `:1`):
+  SDL 3.4.20 and SDL3_ttf 3.2.2 built into `~/.local/sdl3`
+  (`PKG_CONFIG_PATH=~/.local/sdl3/lib/pkgconfig`, `LD_LIBRARY_PATH` to its
+  `lib`; sound through PipeWire's PulseAudio), real windows on the user's
+  screen, `xdotool` for real keys and the mouse. Its keyboard layout is
+  `hr,us` and the machines map US positions: press only keys placed alike
+  (letters but Y and Z, digits, Space, Return, cursor keys, modifiers;
+  programs through the console's `T`), each held ~80 ms (`xdotool key`'s
+  instant taps fall between the machines' keyboard scans: the Electron saw
+  3 of 10), and check `xdotool getactivewindow` is the machine's window
+  before every key (else they go to the user's editor). 2026-11-30: all 18
+  built, windowed, smoke-tested (pixel-identical to the Pi's), real keys,
+  keyboard plus pad, the mouse grab and Ctrl+Alt+M all right.
 - Or from the Windows PC (`C:\Development`, PowerShell 7, Windows' OpenSSH,
   Git for Windows; its login isn't `robert`: `~/.ssh/config` gives
   `robert-pi5` the user): `tools\pi.ps1 sdlzx build`, `run`, `headless`,
@@ -133,8 +146,8 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   core) and what ARM64 work could gain them: `docs/arm64-assessment-2026-11-28.md`.
 - Missing tools that would help (the user may install them): on the Pi
   `xvfb xdotool imagemagick x11-apps valgrind` (a virtual display to test
-  in without the user's screen, real keys and clicks), here `xdotool
-  imagemagick`.
+  in without the user's screen, real keys and clicks), here `imagemagick`
+  (`xdotool` here since 2026-11-30).
 
 ## Porting a machine (how the 17 went)
 
@@ -381,9 +394,10 @@ and what had changed since the night before.
 
 ## To do
 
-- A real gamepad on the Pi (only SDL's virtual ones so far), and
-  keyboard plus pad holding the same key (counted: needs real keys,
-  xdotool). The boards have no gamepads: esp32emu's USB host would need
+- A real gamepad (only SDL's virtual ones so far). Keyboard plus pad
+  holding one key: checked 2026-11-30 on the Linux PC (xdotool's real
+  Space and the console's pad A on the Electron, `INKEY(-99)` down till
+  both let go, either order). The boards have no gamepads: esp32emu's USB host would need
   HID gamepad reports parsed (the machines' `gamepad()` hooks would carry
   over).
 - Every ESP32 machine has its desktop sibling now, the SAM Coupé
