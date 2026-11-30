@@ -6,7 +6,8 @@
 # the esp32 siblings' cores and the sdl projects change without a push here.
 # tools/ci_build.sh does the work (run it at home too); the table, the commits
 # built and the warnings in the run's summary, the logs and setup screens in
-# its artifacts.
+# its artifacts. tools/ci_docker.sh runs the Linux job locally in Docker: it
+# reads SDL_VERSION and the Linux Packages step's list from here.
 name: build
 
 on:
