@@ -2133,6 +2133,39 @@ static void apply_choice(const char *text)
 
 /* ---- The window ---- */
 
+/* The window again when SDL couldn't make the one asked for: on macOS SDL
+ * gives a window OpenGL unless it's told otherwise, and its offscreen
+ * driver's OpenGL there is EGL's, which macOS hasn't got ("Could not
+ * initialize OpenGL / GLES library": headless, the build check's runs).
+ * One with no graphics library of its own (an "external" context, which
+ * only Android's windows heed beyond that), drawn by the software renderer
+ * into SDL's surface, not into a texture (that would try OpenGL again)
+ */
+static bool open_software_window(int w, int h, SDL_WindowFlags flags)
+{
+    EMU_LOGW(TAG, "no window as asked (%s): one drawn in software", SDL_GetError());
+    SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0");
+    SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, M->name);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, w);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, h);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, flags | SDL_WINDOW_HIDDEN);
+    SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN, true);
+    s_window = SDL_CreateWindowWithProperties(props);
+    SDL_DestroyProperties(props);
+    if (!s_window) {
+        return false;
+    }
+    s_renderer = SDL_CreateRenderer(s_window, SDL_SOFTWARE_RENDERER);
+    if (!s_renderer) {
+        SDL_DestroyWindow(s_window);
+        s_window = NULL;
+        return false;
+    }
+    SDL_ShowWindow(s_window);
+    return true;
+}
+
 static bool open_window(void)
 {
     double aspect = M->view_width / 600.0;
@@ -2149,7 +2182,7 @@ static bool open_window(void)
     if (opt.fullscreen) {
         flags |= SDL_WINDOW_FULLSCREEN;
     }
-    if (!SDL_CreateWindowAndRenderer(M->name, w, h, flags, &s_window, &s_renderer)) {
+    if (!SDL_CreateWindowAndRenderer(M->name, w, h, flags, &s_window, &s_renderer) && !open_software_window(w, h, flags)) {
         EMU_LOGE(TAG, "no window: %s", SDL_GetError());
         return false;
     }

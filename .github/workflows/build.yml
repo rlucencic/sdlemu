@@ -38,11 +38,14 @@ jobs:
         with:
           path: sdlemu
 
+      # (X11's headers for SDL's build, which wants X11 or Wayland: the runs
+      # are headless, but a user's SDL has its windows)
       - name: Packages
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q ninja-build libpng-dev zlib1g-dev
+          sudo apt-get install -y -q ninja-build libpng-dev zlib1g-dev \
+              libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev
 
       - name: Packages
         if: runner.os == 'macOS'

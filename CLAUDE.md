@@ -350,6 +350,16 @@ look at the new picture, commit it.
   afresh, and the workflow builds with Apple clang and without SDL3_ttf.
   GitHub turns a public repo's nightly workflow off after 60 days without
   a commit (the Actions tab turns it on again).
+- **The workflow's first run on GitHub failed on both** (2026-11-30):
+  SDL's own build stops without X11's or Wayland's headers (the Linux
+  runner has neither: the workflow installs X11's). On macOS SDL gives a
+  window OpenGL unless told otherwise, and its offscreen driver's OpenGL
+  is EGL's, which macOS hasn't got: every headless start ended "no window:
+  Could not initialize OpenGL / GLES library". A window SDL can't make as
+  asked is made again with no graphics library and the software renderer
+  (`open_software_window()`; `SDL_RENDER_DRIVER=nosuch` forces it). And
+  esp32ami's host section `jitstate` (2026-11-27) is no Mach-O name
+  (`__DATA,jitstate` there): sdlami hadn't built on macOS since.
 
 ## To do
 
