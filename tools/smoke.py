@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tools/smoke.py [--record] [--list] [machine ...]: a smoke test of the sdl* machines (on the Pi)
+"""tools/smoke.py [--record] [--list] [--builds DIR] [--out DIR] [machine ...]: a smoke test of the sdl* machines (on the Pi)
 
 Each machine (all, or those named: zx, cpc, ..., or sdlzx, ...) runs from its
 build folder without a window or sound, with a data folder and settings of its
@@ -14,12 +14,17 @@ A test that needs a disk image takes its name from <data folder>/smoke.conf,
 "pc = <name in pc/>" lines (--list says what each is), and is skipped without
 it. The ST's floppy is made here (an AUTO program that echoes the keys).
 
-  --record   the first picture of each test as its new reference: look at it
-  --list     the tests and what they need
+  --record      the first picture of each test as its new reference: look at it
+  --list        the tests and what they need
+  --builds DIR  the programs from DIR/sdl<machine>/sdl<machine> (ci_build.sh's
+                --out), not the projects' build folders
+  --out DIR     the logs and pictures there
 
 Exit status: the number of tests that failed. Every test's log and pictures,
-and a failed one's differences in red: /tmp/sdlemu-smoke/out.
+and a failed one's differences in red: /tmp/sdlemu-smoke/out (or --out). One
+smoke test at a time (they share the folder and the port): a second waits.
 """
+import fcntl
 import os
 import shutil
 import socket
@@ -202,17 +207,16 @@ class Console:
                 return lines
 
 
-def run_test(t, conf, record):
+def run_test(t, conf, record, builds, out):
     name, project = t["name"], t["project"]
-    program = os.path.join(DEV, project, "build", project)
+    program = os.path.join(builds, project, project) if builds else os.path.join(DEV, project, "build", project)
     if not os.path.exists(program):
-        return "skipped", f"no {project}/build/{project}"
+        return "skipped", f"no {program}"
     missing = [i for i in t.get("images", []) if i != "st-keys" and i not in conf]
     if missing:
         return "skipped", f"no {', '.join(missing)} in smoke.conf"
     data = os.path.join(BASE, "data")
     config = os.path.join(BASE, "config")
-    out = os.path.join(BASE, "out")
     for d in (data, config):
         shutil.rmtree(d, ignore_errors=True)
     folder = os.path.join(data, t["folder"])
@@ -309,8 +313,34 @@ def run_test(t, conf, record):
     return "ok", ""
 
 
+def option(args, name):
+    """The value after `name` in args (both taken out of them), or None"""
+    if name not in args:
+        return None
+    i = args.index(name)
+    if i + 1 == len(args):
+        sys.exit(f"{name} wants a folder")
+    value = args[i + 1]
+    del args[i:i + 2]
+    return os.path.abspath(value)
+
+
+def lock():
+    """One smoke test at a time: they share BASE and the console's port"""
+    os.makedirs(BASE, exist_ok=True)
+    fd = os.open(BASE + ".lock", os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("another smoke test is running: waiting for it", flush=True)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+    return fd
+
+
 def main():
     args = sys.argv[1:]
+    builds = option(args, "--builds")
+    out = option(args, "--out") or os.path.join(BASE, "out")
     record = "--record" in args
     if "--list" in args:
         for t in TESTS:
@@ -323,12 +353,13 @@ def main():
         sys.exit(f"no test for {', '.join(unknown)} (--list)")
     names = ["st" if n == "ste" else n for n in names]
     conf = read_conf()
+    lock()  # (held till the program ends: the descriptor is never closed)
     failed = 0
     for t in TESTS:
         if names and t["name"] not in names:
             continue
         start = time.time()
-        result, detail = run_test(t, conf, record)
+        result, detail = run_test(t, conf, record, builds, out)
         failed += result == "failed"
         print(f"{t['name']:9} {result:9} {time.time() - start:5.1f} s  {detail}", flush=True)
     return failed

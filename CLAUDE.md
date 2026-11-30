@@ -39,7 +39,8 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
 | `tools/console.sh` | Console commands to the Pi's emulator |
 | `tools/pi.ps1`, `tools/console.ps1` | The same from Windows (PowerShell 7.4+): the trees synced through git, not rsync |
 | `tools/capture.sh`, `tools/xwd2png.py` | The forwarded window as a PNG |
-| `tools/smoke.py`, `tests/smoke/` | The smoke test (run on the Pi): every machine headless with scratch data and settings, typed into (`T`, `u`), its picture against `tests/smoke/<machine>.png`; `--record` makes those, `--list` says which disk images a test needs (named in `~/sdlemu/smoke.conf`, not in git) |
+| `tools/smoke.py`, `tests/smoke/` | The smoke test (run on the Pi): every machine headless with scratch data and settings, typed into (`T`, `u`), its picture against `tests/smoke/<machine>.png`; `--record` makes those, `--list` says which disk images a test needs (named in `~/sdlemu/smoke.conf`, not in git); `--builds DIR` takes the programs from `ci_build.sh`'s `--out`, `--out DIR` its logs and pictures; one at a time (a lock: a second waits) |
+| `tools/nightly.sh` | The smoke test every night at 02:30 (the Pi's cron; `--install` puts the line there): its own shallow clones of every repo at GitHub's `main` in `~/sdlemu-nightly` (never the trees `pi.sh` syncs into), all 18 built afresh and started (`ci_build.sh --run`), then `smoke.py` on those builds; `--status` shows the last night's report (what changed since the night before, the build table, the smoke test) and the last two weeks' lines; `runs/<date>/` keeps 14 nights' logs and pictures |
 | `tools/ci_build.sh`, `.github/workflows/build.yml` | The build check: every machine configured afresh in a folder of its own (`--out`, default `/tmp/sdlemu-ci`; the projects' `build/` untouched), its warnings counted, then (`--run`) started headless without ROMs and its setup screen taken through the console (`setup-<machine>.png`), `q`; `--clone` fetches the repos missing beside sdlemu. The workflow runs it on GitHub on a push to sdlemu and nightly: Linux x86-64 against SDL 3.2.30 built from source (the oldest the README claims; no SDL3_ttf: the 8 x 8 font), macOS arm64 with Homebrew's SDL 3 and SDL3_ttf; the table, commits built and warnings in the run's summary, logs and pictures as artifacts |
 | `tools/ci_docker.sh` | The workflow's Linux job here, in Docker (Ubuntu 24.04, the workflow's packages and SDL from `build.yml`, GCC or `CC=clang`): `ci_build.sh` on the trees beside sdlemu as they are, uncommitted changes too (a workflow or SDL change tried before a push); the image made once (~3 min), then reused; logs and setup screens to `--out` (default `/tmp/sdlemu-ci-docker`) |
 | `tools/data_folders.sh` | An old data folder's shared `roms/`, `floppies/`, `disks/`, `atari/` into the machines' own folders, and the CBM's, CoCo's, CPC's and MSX's cartridges into their `roms/` (run on the Pi; `-n` only says) |
@@ -187,7 +188,10 @@ the smoke test: `ssh robert-pi5 python3 Development/sdlemu/tools/smoke.py`
 (~7 minutes; `smoke.py zx cbm` some; a failed one's pictures and its
 differences in red in `/tmp/sdlemu-smoke/out` there). A reference changes
 only with a deliberate change to what the machine shows: `--record <it>`,
-look at the new picture, commit it.
+look at the new picture, commit it. The Pi runs both every night on what
+GitHub has (`tools/nightly.sh`): `ssh robert-pi5
+Development/sdlemu/tools/nightly.sh --status` says how the last night went
+and what had changed since the night before.
 
 ## Lessons
 
