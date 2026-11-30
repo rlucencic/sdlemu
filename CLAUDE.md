@@ -336,6 +336,14 @@ and what had changed since the night before.
   when it ran dry (a drained SDL stream reports 7 samples, not 0). The
   pitches were right before and after (0.04-0.33% off from the pacing:
   inaudible).
+- **A correction pinned at +-1.000% is the machine's own fault**
+  (2026-11-30, the first desktop run on x86-64): every machine's settles
+  within a third of a percent, the IIGS's stayed at +1.000% and its queue
+  grew 3 ms a second (past `target * 8` the runtime clears it: a drop
+  every ~3 minutes). Its frames were 1.2% long: esp32gs's `gs_run_frame()`
+  carried each 2.8 MHz line's overrun into the next (the machine 1.2% fast,
+  541 samples a frame for 533.88). Lines end on the grid now: +0.10%, the
+  queue at 63 ms. `i`'s sound line after half a minute says it.
 - **Gamepads** (2026-11-30): SDL passes a pad's events on only while a
   window has the keyboard focus (and lets its buttons go when it loses
   it); headless (`offscreen`) has none, so the runtime sets
