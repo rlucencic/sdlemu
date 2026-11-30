@@ -1,0 +1,59 @@
+# The Pi's nightly run (tools/nightly.sh) as a GitHub issue: started by it
+# when a night fails, and when one passes while the last failure's issue is
+# still open. The issue is opened, commented on and closed here, by
+# github-actions[bot]: the Pi's gh is the owner's account, and GitHub tells
+# no one of their own doings, so an issue it opened would notify no one.
+# The owner is mentioned too: notified whatever they watch. One open issue
+# (label nightly) at a time: a failed night while it's open adds a comment,
+# a passing one closes it.
+name: nightly report
+
+on:
+  workflow_dispatch:
+    inputs:
+      verdict:
+        description: The night's verdict
+        required: true
+        type: choice
+        options: [ok, FAILED]
+      line:
+        description: The night's line in history.txt
+        required: true
+      report:
+        description: The night's report (Markdown; the home folder as ~, no disk image names)
+        required: false
+        default: ''
+
+permissions:
+  issues: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          VERDICT: ${{ inputs.verdict }}
+          LINE: ${{ inputs.line }}
+          REPORT: ${{ inputs.report }}
+        run: |
+          gh label create nightly --color B60205 --force \
+              --description "The Pi's nightly build check and smoke test (tools/nightly.sh)"
+          open=$(gh issue list --label nightly --state open --json number --jq '.[0].number // empty')
+          { printf '%s\n\n' "$REPORT"; echo "cc @$OWNER"; } > report.md
+          if [ "$VERDICT" = FAILED ]; then
+            if [ -n "$open" ]; then
+              gh issue comment "$open" --body-file report.md
+            else
+              gh issue create --title "The Pi's nightly run failed (${LINE%% *})" --label nightly --body-file report.md
+            fi
+          elif [ -n "$open" ]; then
+            printf 'Passed again: `%s`\n\ncc @%s\n' "$LINE" "$OWNER" > passed.md
+            gh issue comment "$open" --body-file passed.md
+            gh issue close "$open"
+          else
+            echo "Passed, and no issue open: nothing to do"
+          fi
