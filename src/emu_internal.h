@@ -53,6 +53,14 @@ void emu_release(void);
  */
 bool emu_restart_or_revert(const int *before);
 void emu_toggle_fullscreen(void);
+/* The gamepads plugged in: "0 <name>, 1 <name>" ("" none) */
+void emu_pads_text(char *buf, size_t len);
+/* The console's pad: "<n> [a b x y start back up down left right lx=<-1..1>
+ * ly=<-1..1>] | <n> off": a virtual gamepad of its own plugged in (as the
+ * next free pad), with what's named held and the rest let go; off unplugs
+ * it. False: not so.
+ */
+bool emu_pad_command(const char *args);
 
 /* ui.c: the setup screen (main thread) */
 void ui_init(SDL_Renderer *renderer);

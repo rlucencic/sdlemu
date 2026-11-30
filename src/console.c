@@ -72,6 +72,9 @@ static const char *const s_help =
     "t <x> <y>          a click on the setup screen (laid out 1024 x 600)\n"
     "warp [on|off]      as fast as it goes, no sound (Ctrl+Alt+W), or real speed\n"
     "u [seconds]        until the machine has typed what T gave it (at most 60 s)\n"
+    "pad <n> [buttons]  the console's gamepad n (plugged in as the next free pad):\n"
+    "                   a b x y start back up down left right lx=<-1..1> ly=<-1..1>\n"
+    "                   held, the rest let go; pad <n> off unplugs it\n"
     "q                  quit\n"
     "(anything else goes to the machine)\n";
 
@@ -118,6 +121,11 @@ static void print_info(void)
         emu_console_printf("sound: %s, %.0f ms queued, rate %+.3f%%, ran dry %u time%s\n",
                            playing ? "playing" : "filling the queue", queued_ms, 100.0f * correction, dry,
                            dry == 1 ? "" : "s");
+    }
+    char pads[300];
+    emu_pads_text(pads, sizeof(pads));
+    if (pads[0]) {
+        emu_console_printf("pads: %s (%s)\n", pads, emu_machine()->gamepad ? "joysticks" : "keys");
     }
     if (emu_message()[0]) {
         emu_console_printf("message: %s\n", emu_message());
@@ -196,6 +204,11 @@ static void run_command(char *line)
         const char *how = line + 4 + strspn(line + 4, " ");
         emu_set_warp(strcmp(how, "on") == 0 ? true : strcmp(how, "off") == 0 ? false : !emu_warp());
         emu_console_printf("warp %s\n", emu_warp() ? "on: as fast as it goes, no sound" : "off: real speed");
+    } else if (strncmp(line, "pad", 3) == 0 && (line[3] == 0 || line[3] == ' ')) {
+        if (!emu_pad_command(line + 3)) {
+            emu_console_printf("pad <0-%d> [a b x y start back up down left right lx=<-1..1> ly=<-1..1> | off]\n",
+                               EMU_PADS - 1);
+        }
     } else if (line[0] == 't' && line[1] == ' ') {
         int x, y;
         if (sscanf(line + 1, "%d %d", &x, &y) == 2) {

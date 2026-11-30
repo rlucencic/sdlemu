@@ -42,6 +42,22 @@ UPPER = ['T 10 PRINT "ONE"\\n', 'T 20 PRINT "TWO"\\n', "T LIST\\n", "T RUN\\n"]
 LOWER = ['T 10 print "one"\\n', 'T 20 print "two"\\n', "T list\\n", "T run\\n"]
 BASIC = ["u", "@1"]
 
+
+def joystick_basic(reading, held, start=True):
+    """UPPER with a line 30 printing the joystick (`reading`), run with the
+    console's pad 0 holding `held` (its Start RUN's Return; start=False:
+    typed, the XL's Start being its START key). Machines whose joystick has
+    lines of its own, not the keyboard's (the C64's and CPC's would type
+    while it's held)
+    """
+    run = ["T RUN", "u", f"pad 0 {held} start", "@0.15", f"pad 0 {held}"] if start else ["T RUN\\n"]
+    return UPPER[:2] + [f"T 30 PRINT {reading}\\n", "T LIST\\n", f"pad 0 {held}"] + run + BASIC
+
+
+# UPPER with RUN's Return the console's pad's B (a machine without
+# joysticks: the pad's keys)
+PAD_KEYS_RUN = UPPER[:3] + ["T RUN", "u", "pad 0 b", "@0.15", "pad 0"] + BASIC
+
 # Each test: the project, its data folder, setup choices (--choice), disk
 # images (smoke.conf's keys; "st-keys" the floppy made here), console steps
 # ("@n" waits n seconds: in warp, at least n seconds of the machine's time),
@@ -49,14 +65,16 @@ BASIC = ["u", "@1"]
 # the images are (--list)
 TESTS = [
     dict(name="zx", project="sdlzx", folder="zx",
-         steps=["@4", "K 0 1", "k 36", "K 0 0", "k 48", "@1.5"] + UPPER + BASIC),
+         steps=["@4", "K 0 1", "k 36", "K 0 0", "k 48", "@1.5"] + joystick_basic("IN 31", "up right a")),
     dict(name="cpc", project="sdlcpc", folder="cpc", steps=["@4"] + LOWER + BASIC),
     dict(name="cbm", project="sdlcbm", folder="cbm", steps=["@5"] + LOWER + BASIC),
-    dict(name="coco", project="sdlcoco", folder="coco", steps=["@4"] + UPPER + BASIC),
+    dict(name="coco", project="sdlcoco", folder="coco",
+         steps=["@4"] + joystick_basic("JOYSTK(0);JOYSTK(1)", "lx=-1 ly=1")),
     dict(name="gs", project="sdlgs", folder="apple2gs",
          steps=["@4", "K 36 1", "@0.3", "K 7F 1", "@0.3", "K 7F 0", "@0.3", "K 36 0", "@1.5"] + UPPER + BASIC),
-    dict(name="msx", project="sdlmsx", folder="msx", steps=["@8"] + UPPER + BASIC),
-    dict(name="xl", project="sdlxl", folder="xl", steps=["@5"] + UPPER + BASIC),
+    dict(name="msx", project="sdlmsx", folder="msx", steps=["@8"] + joystick_basic("STICK(1);STRIG(1)", "up right a")),
+    dict(name="xl", project="sdlxl", folder="xl",
+         steps=["@5"] + joystick_basic("STICK(0),STRIG(0)", "up right a", start=False)),
     dict(name="st", project="sdlste", folder="st", choices=["System=0"], images=["st-keys"],
          steps=["@8", "T Hello, World!\\n", "T a=b+c; x<y>z ~|{}[]_@#$%^&*()\\n",
                 "T 0123456789 '\"`/?\\\\\\n"] + BASIC),
@@ -90,7 +108,7 @@ TESTS = [
             "T echo one\\n", "u", "@3", 'T echo "two, (three)"\\n', "u", "@3"]),
     dict(name="ql", project="sdlql", folder="ql",
          steps=["warp on", "@16", "warp off", "k 57", "@3"] + UPPER + ["u", "@2"]),
-    dict(name="electron", project="sdlelectron", folder="electron", steps=["@4"] + UPPER + BASIC),
+    dict(name="electron", project="sdlelectron", folder="electron", steps=["@4"] + PAD_KEYS_RUN),
     dict(name="oric", project="sdloric", folder="oric", steps=["@4"] + UPPER + BASIC),
     # The ROM's start-up screen takes the first key to leave it, and ignores
     # keys too soon after the reset (8 s at real speed wasn't always enough:
@@ -233,6 +251,10 @@ def run_test(t, conf, record):
             elif step == "u" or step.startswith("u "):
                 answer = con.command(step, until=("typed", "still typing", "no typing"), seconds=70)
                 if not answer or not answer[-1].startswith("typed"):
+                    return "failed", f"{step}: {answer[-1] if answer else 'no answer'}"
+            elif step.startswith("pad "):
+                answer = con.command(step)
+                if answer != ["ok"]:
                     return "failed", f"{step}: {answer[-1] if answer else 'no answer'}"
             else:
                 con.command(step)

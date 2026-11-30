@@ -1033,6 +1033,8 @@ bool emu_screenshot(const char *path, char *made, size_t len)
 /* ---- Input ---- */
 
 static bool s_held[256];                /* HID usages down in the machine */
+static bool s_kbd[256];                 /* ... held on the keyboard */
+static uint8_t s_pad_keys[256];         /* ... by how many gamepads (gamepads below) */
 static bool s_swallow[256];             /* a host key's release */
 static bool s_grabbed;
 static uint8_t s_buttons;
@@ -1123,14 +1125,27 @@ static void grab(bool on)
     EMU_LOGI(TAG, on ? "the mouse is the machine's (Ctrl+Alt+G lets go)" : "the mouse is free");
 }
 
+/* A key down in the machine while the keyboard or a gamepad holds it */
+static void key_sync(uint8_t u)
+{
+    bool down = s_kbd[u] || s_pad_keys[u] > 0;
+    if (down != s_held[u]) {
+        s_held[u] = down;
+        if (M->hid_key) {
+            M->hid_key(u, down);
+        }
+    }
+}
+
+/* The keyboard's keys up (the window lost the focus, the setup screen
+ * opens), the mouse let go
+ */
 static void release_all(void)
 {
     for (int u = 0; u < 256; u++) {
-        if (s_held[u]) {
-            s_held[u] = false;
-            if (M->hid_key) {
-                M->hid_key((uint8_t)u, false);
-            }
+        if (s_kbd[u]) {
+            s_kbd[u] = false;
+            key_sync((uint8_t)u);
         }
     }
     grab(false);
@@ -1253,11 +1268,11 @@ static void key_event(const SDL_Event *e)
         ui_event(e);
         return;
     }
-    if (k->repeat || M->hid_key == NULL || s_held[sc] == k->down) {
+    if (k->repeat || M->hid_key == NULL || s_kbd[sc] == k->down) {
         return;
     }
-    s_held[sc] = k->down;
-    M->hid_key((uint8_t)sc, k->down);
+    s_kbd[sc] = k->down;
+    key_sync((uint8_t)sc);
 }
 
 static void mouse_button(const SDL_MouseButtonEvent *b)
@@ -1321,6 +1336,307 @@ static void mouse_motion(const SDL_MouseMotionEvent *m)
     if (dx || dy) {
         M->hid_mouse(dx, dy, s_buttons);
     }
+}
+
+/* ---- Gamepads ----
+ *
+ * SDL's gamepads (its database names the buttons of most): the first
+ * plugged in is pad 0, the next pad 1 (an unplugged pad's number goes to
+ * the next one plugged in). The d-pad or the left stick are the directions,
+ * A and X fire, B and Y the second fire, for the machine's gamepad(); Start
+ * and Back are Return and Space. A machine without joysticks gets keys
+ * instead (gamepad() NULL; emu.h), or the keys its gamepad_keys name.
+ * Keys a pad holds count with the keyboard's (key_sync()): up when neither
+ * holds them. Released while the setup screen is open.
+ * SDL sends a pad's events only while the window has the focus (and the
+ * pad's buttons go up when it loses it); headless always.
+ */
+#define PAD_HALF        16384           /* the stick's directions: past half way */
+#define PAD_DEAD        4096            /* x and y: 0 inside this */
+enum { PAD_START = 0x40, PAD_BACK = 0x80 };
+
+static struct {
+    SDL_Gamepad *g;                     /* NULL: a free number */
+    SDL_JoystickID id;
+    char name[64];
+    emu_pad_t state;                    /* as read: EMU_PAD_*, PAD_START, PAD_BACK */
+    emu_pad_t sent;                     /* as the machine has it */
+    uint8_t keys;                       /* state.buttons whose keys it holds */
+} s_pads[EMU_PADS];
+static pthread_mutex_t s_pads_lock = PTHREAD_MUTEX_INITIALIZER;     /* names for the console's i */
+/* The console's pads (`pad`): SDL's virtual gamepads, plugged in as SDL's own */
+static SDL_Joystick *s_vpads[EMU_PADS];
+
+/* HID usages for EMU_PAD_* bits, PAD_START, PAD_BACK: [0] a machine with
+ * joysticks, [1] without
+ */
+static const uint8_t pad_usages[2][8] = {
+    { 0, 0, 0, 0, 0, 0, 0x28, 0x2C },                   /* Start Return, Back Space */
+    { 0x52, 0x51, 0x50, 0x4F, 0x2C, 0x28, 0x28, 0x29 }, /* cursor keys, Space, Return, Return, Escape */
+};
+
+static int16_t pad_axis(SDL_Gamepad *g, SDL_GamepadAxis axis)
+{
+    int v = SDL_GetGamepadAxis(g, axis);
+    int a = v < 0 ? -v : v;
+    if (a < PAD_DEAD) {
+        return 0;
+    }
+    a = (a > 32767 ? 32767 : a) - PAD_DEAD;
+    a = a * 32767 / (32767 - PAD_DEAD);
+    return (int16_t)(v < 0 ? -a : a);
+}
+
+static void pad_read(int i)
+{
+    SDL_Gamepad *g = s_pads[i].g;
+    emu_pad_t p = { 0 };
+    int x = pad_axis(g, SDL_GAMEPAD_AXIS_LEFTX), y = pad_axis(g, SDL_GAMEPAD_AXIS_LEFTY);
+    if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_LEFT)) {
+        x = -32767;
+    } else if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) {
+        x = 32767;
+    }
+    if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_UP)) {
+        y = -32767;
+    } else if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_DOWN)) {
+        y = 32767;
+    }
+    p.x = (int16_t)x;
+    p.y = (int16_t)y;
+    p.buttons = (y <= -PAD_HALF ? EMU_PAD_UP : 0) | (y >= PAD_HALF ? EMU_PAD_DOWN : 0) |
+                (x <= -PAD_HALF ? EMU_PAD_LEFT : 0) | (x >= PAD_HALF ? EMU_PAD_RIGHT : 0);
+    if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_SOUTH) || SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_WEST)) {
+        p.buttons |= EMU_PAD_FIRE;
+    }
+    if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_EAST) || SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_NORTH)) {
+        p.buttons |= EMU_PAD_FIRE2;
+    }
+    if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START)) {
+        p.buttons |= PAD_START;
+    }
+    if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK)) {
+        p.buttons |= PAD_BACK;
+    }
+    s_pads[i].state = p;
+}
+
+/* Pad i to the machine as it is now (released: unplugged, or the setup
+ * screen open)
+ */
+static void pad_send(int i)
+{
+    emu_pad_t p = { 0 };
+    if (s_pads[i].g != NULL && !ui_is_open()) {
+        p = s_pads[i].state;
+    }
+    const uint8_t *usages = M->gamepad_keys ? M->gamepad_keys : pad_usages[M->gamepad == NULL];
+    uint8_t keys = 0;
+    for (int b = 0; b < 8; b++) {
+        if ((p.buttons >> b & 1) && usages[b]) {
+            keys |= (uint8_t)(1u << b);
+        }
+    }
+    uint8_t changed = keys ^ s_pads[i].keys;
+    s_pads[i].keys = keys;
+    for (int b = 0; b < 8; b++) {
+        if (changed >> b & 1) {
+            uint8_t u = usages[b];
+            if (keys >> b & 1) {
+                s_pad_keys[u]++;
+            } else {
+                s_pad_keys[u]--;
+            }
+            key_sync(u);
+        }
+    }
+    if (M->gamepad != NULL) {
+        p.buttons &= EMU_PAD_UP | EMU_PAD_DOWN | EMU_PAD_LEFT | EMU_PAD_RIGHT | EMU_PAD_FIRE | EMU_PAD_FIRE2;
+        emu_pad_t *s = &s_pads[i].sent;
+        if (p.buttons != s->buttons || p.x != s->x || p.y != s->y) {
+            *s = p;
+            M->gamepad(i, &p);
+        }
+    }
+}
+
+/* Every pad again (the setup screen opened or closed) */
+static void pads_send(void)
+{
+    for (int i = 0; i < EMU_PADS; i++) {
+        pad_send(i);
+    }
+}
+
+static int pad_find(SDL_JoystickID id)
+{
+    for (int i = 0; i < EMU_PADS; i++) {
+        if (s_pads[i].g != NULL && s_pads[i].id == id) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void pad_added(SDL_JoystickID id)
+{
+    if (pad_find(id) >= 0) {
+        return;
+    }
+    int i = 0;
+    while (i < EMU_PADS && s_pads[i].g != NULL) {
+        i++;
+    }
+    const char *name = SDL_GetGamepadNameForID(id);
+    if (i == EMU_PADS) {
+        EMU_LOGW(TAG, "gamepad %s: there are %d already", name ? name : "?", EMU_PADS);
+        return;
+    }
+    SDL_Gamepad *g = SDL_OpenGamepad(id);
+    if (g == NULL) {
+        EMU_LOGW(TAG, "gamepad %s: %s", name ? name : "?", SDL_GetError());
+        return;
+    }
+    SDL_SetGamepadPlayerIndex(g, i);
+    pthread_mutex_lock(&s_pads_lock);
+    s_pads[i].g = g;
+    s_pads[i].id = id;
+    /* the joystick's name: the gamepad's is its mapping's, one for pads alike */
+    const char *jname = SDL_GetJoystickName(SDL_GetGamepadJoystick(g));
+    snprintf(s_pads[i].name, sizeof(s_pads[i].name), "%s", jname ? jname : name ? name : "?");
+    pthread_mutex_unlock(&s_pads_lock);
+    EMU_LOGI(TAG, "pad %d: %s (%s)", i, s_pads[i].name, M->gamepad ? "a joystick" : "keys");
+    pad_read(i);
+    s_pads[i].sent.buttons = 0xFF;      /* the machine told once, at rest too (the IIGS: a joystick there) */
+    pad_send(i);
+}
+
+static void pad_removed(SDL_JoystickID id)
+{
+    int i = pad_find(id);
+    if (i < 0) {
+        return;
+    }
+    SDL_Gamepad *g = s_pads[i].g;
+    pthread_mutex_lock(&s_pads_lock);
+    s_pads[i].g = NULL;
+    pthread_mutex_unlock(&s_pads_lock);
+    pad_send(i);
+    SDL_CloseGamepad(g);
+    EMU_LOGI(TAG, "pad %d unplugged (%s)", i, s_pads[i].name);
+}
+
+static void pad_changed(SDL_JoystickID id)
+{
+    int i = pad_find(id);
+    if (i >= 0) {
+        pad_read(i);
+        pad_send(i);
+    }
+}
+
+void emu_pads_text(char *buf, size_t len)
+{
+    size_t n = 0;
+    buf[0] = 0;
+    pthread_mutex_lock(&s_pads_lock);
+    for (int i = 0; i < EMU_PADS && n < len; i++) {
+        if (s_pads[i].g != NULL) {
+            n += (size_t)snprintf(buf + n, len - n, "%s%d %s", n ? ", " : "", i, s_pads[i].name);
+        }
+    }
+    pthread_mutex_unlock(&s_pads_lock);
+}
+
+/* The console's pad: through the main thread (vpad_apply()) */
+typedef struct {
+    int n;
+    bool off;
+    uint32_t buttons;                   /* 1 << SDL_GamepadButton */
+    int16_t lx, ly;
+} vpad_cmd_t;
+
+static void vpad_apply(const vpad_cmd_t *c)
+{
+    SDL_Joystick **j = &s_vpads[c->n];
+    if (c->off) {
+        if (*j != NULL) {
+            SDL_JoystickID id = SDL_GetJoystickID(*j);
+            SDL_CloseJoystick(*j);
+            SDL_DetachVirtualJoystick(id);
+            *j = NULL;
+        }
+        return;
+    }
+    if (*j == NULL) {
+        char name[32];
+        snprintf(name, sizeof(name), "console pad %d", c->n);
+        SDL_VirtualJoystickDesc d;
+        SDL_INIT_INTERFACE(&d);
+        d.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+        d.naxes = SDL_GAMEPAD_AXIS_COUNT;
+        d.axis_mask = (1u << SDL_GAMEPAD_AXIS_COUNT) - 1;
+        d.nbuttons = SDL_GAMEPAD_BUTTON_DPAD_RIGHT + 1;
+        d.button_mask = (1u << d.nbuttons) - 1;
+        d.name = name;
+        SDL_JoystickID id = SDL_AttachVirtualJoystick(&d);
+        *j = id ? SDL_OpenJoystick(id) : NULL;
+        if (*j == NULL) {
+            EMU_LOGW(TAG, "no virtual gamepad: %s", SDL_GetError());
+            return;
+        }
+    }
+    for (int b = 0; b <= SDL_GAMEPAD_BUTTON_DPAD_RIGHT; b++) {
+        SDL_SetJoystickVirtualButton(*j, b, (c->buttons >> b) & 1);
+    }
+    SDL_SetJoystickVirtualAxis(*j, SDL_GAMEPAD_AXIS_LEFTX, c->lx);
+    SDL_SetJoystickVirtualAxis(*j, SDL_GAMEPAD_AXIS_LEFTY, c->ly);
+}
+
+bool emu_pad_command(const char *args)
+{
+    static const char *const names[] = {
+        [SDL_GAMEPAD_BUTTON_SOUTH] = "a", [SDL_GAMEPAD_BUTTON_EAST] = "b", [SDL_GAMEPAD_BUTTON_WEST] = "x",
+        [SDL_GAMEPAD_BUTTON_NORTH] = "y", [SDL_GAMEPAD_BUTTON_BACK] = "back",
+        [SDL_GAMEPAD_BUTTON_START] = "start", [SDL_GAMEPAD_BUTTON_DPAD_UP] = "up",
+        [SDL_GAMEPAD_BUTTON_DPAD_DOWN] = "down", [SDL_GAMEPAD_BUTTON_DPAD_LEFT] = "left",
+        [SDL_GAMEPAD_BUTTON_DPAD_RIGHT] = "right",
+    };
+    vpad_cmd_t c = { 0 };
+    int at = 0;
+    if (sscanf(args, "%d %n", &c.n, &at) < 1 || c.n < 0 || c.n >= EMU_PADS) {
+        return false;
+    }
+    char word[32];
+    int used;
+    for (const char *p = args + at; sscanf(p, "%31s%n", word, &used) == 1; p += used) {
+        float v;
+        if (strcmp(word, "off") == 0) {
+            c.off = true;
+        } else if (sscanf(word, "lx=%f", &v) == 1 || sscanf(word, "ly=%f", &v) == 1) {
+            v = v < -1 ? -1 : v > 1 ? 1 : v;
+            *(word[1] == 'x' ? &c.lx : &c.ly) = (int16_t)lroundf(v * 32767);
+        } else {
+            int b = 0;
+            while (b < (int)(sizeof(names) / sizeof(names[0])) && (names[b] == NULL || strcmp(word, names[b]) != 0)) {
+                b++;
+            }
+            if (b == (int)(sizeof(names) / sizeof(names[0]))) {
+                return false;
+            }
+            c.buttons |= 1u << b;
+        }
+    }
+    vpad_cmd_t *copy = malloc(sizeof(c));
+    if (copy == NULL) {
+        return false;
+    }
+    *copy = c;
+    SDL_Event e = { .type = s_ui_event };
+    e.user.code = 4;
+    e.user.data1 = copy;
+    SDL_PushEvent(&e);
+    return true;
 }
 
 /* ---- Once a second ---- */
@@ -1860,6 +2176,9 @@ static void handle_event(SDL_Event *e)
             ui_click((float)(intptr_t)e->user.data1, (float)(intptr_t)e->user.data2);
         } else if (e->user.code == 3) {
             window_shot(e->user.data1);
+        } else if (e->user.code == 4) {
+            vpad_apply(e->user.data1);
+            free(e->user.data1);
         } else {
             ui_toggle();
         }
@@ -1888,6 +2207,26 @@ static void handle_event(SDL_Event *e)
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         release_all();
+        break;
+    case SDL_EVENT_JOYSTICK_ADDED:
+        if (!SDL_IsGamepad(e->jdevice.which)) {
+            const char *name = SDL_GetJoystickNameForID(e->jdevice.which);
+            EMU_LOGW(TAG, "joystick %s: SDL doesn't know its buttons (a line for it in "
+                     "SDL_GAMECONTROLLERCONFIG would)", name ? name : "?");
+        }
+        break;
+    case SDL_EVENT_GAMEPAD_ADDED:
+        pad_added(e->gdevice.which);
+        break;
+    case SDL_EVENT_GAMEPAD_REMOVED:
+        pad_removed(e->gdevice.which);
+        break;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        pad_changed(e->gaxis.which);
+        break;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        pad_changed(e->gbutton.which);
         break;
     case SDL_EVENT_WINDOW_EXPOSED:
     case SDL_EVENT_WINDOW_RESIZED:
@@ -1939,6 +2278,7 @@ static void main_loop(void)
             if (!ui_was_open) {
                 ui_was_open = true;
                 update_title();
+                pads_send();
             }
             continue;
         }
@@ -1946,6 +2286,7 @@ static void main_loop(void)
             ui_was_open = false;
             s_redraw = true;
             update_title();
+            pads_send();
         }
         unsigned frames = s_frames;
         bool changed = false;
@@ -2013,6 +2354,15 @@ int emu_main(const emu_machine_t *machine, int argc, char **argv)
         return 1;
     }
     audio_open();
+    /* Gamepads: their events while the window has the focus; headless
+     * (SDL's offscreen video, no focus) always
+     */
+    if (strcmp(SDL_GetCurrentVideoDriver(), "offscreen") == 0) {
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    }
+    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
+        EMU_LOGW(TAG, "no gamepads: %s", SDL_GetError());
+    }
     ui_init(s_renderer);
     if (opt.debug_port > 0) {
         emudbg_serve(opt.debug_port);

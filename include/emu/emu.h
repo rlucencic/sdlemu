@@ -43,6 +43,20 @@ typedef struct {
     int src_x, src_w;
 } emu_screen_t;
 
+/* A gamepad as a joystick (the desktop's own: emu_machine_t.gamepad) */
+#define EMU_PADS        4
+enum {
+    EMU_PAD_UP = 0x01, EMU_PAD_DOWN = 0x02, EMU_PAD_LEFT = 0x04, EMU_PAD_RIGHT = 0x08,
+    EMU_PAD_FIRE = 0x10,        /* A or X */
+    EMU_PAD_FIRE2 = 0x20,       /* B or Y: a second button (one-button machines: fire) */
+};
+typedef struct {
+    uint8_t buttons;            /* EMU_PAD_*: the d-pad, or the left stick past half way */
+    int16_t x, y;               /* the left stick (the d-pad at its ends), -32767 left
+                                   or up .. 32767, 0 inside a small dead zone: for
+                                   analogue joysticks */
+} emu_pad_t;
+
 typedef enum {
     EMU_SCALE_NEAREST,          /* sharp pixels (colour pictures) */
     EMU_SCALE_SMOOTH,           /* filtered (black and white at odd factors) */
@@ -101,6 +115,19 @@ typedef struct {
     /* The boards' touch screen (not used on the Pi yet) */
     void (*touch)(int x, int y, bool pressed);
     void (*touchpad)(int dx, int dy, uint8_t buttons);
+    /* The desktop's own: gamepads as the machine's joysticks, pad 0 the
+     * first plugged in (up to EMU_PADS), on each change of one (from the
+     * main thread, as hid_key()); unplugged, or the setup screen open: all
+     * released. Start and Back are Return and Space (hid_key()). NULL: the
+     * pads give keys (the cursor keys, A and X Space, B and Y Return,
+     * Start Return, Back Escape), or gamepad_keys's.
+     */
+    void (*gamepad)(int pad, const emu_pad_t *state);
+    /* Optional: the HID usages a pad presses instead, for its up, down,
+     * left, right, A or X, B or Y, Start, Back (0: none): where a machine's
+     * joystick is keys (the Coupé's 6-0), the XL's START and SELECT
+     */
+    const uint8_t *gamepad_keys;
 
     /* Setup choices */
     const emu_choice_t *choices;

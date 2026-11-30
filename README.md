@@ -103,6 +103,7 @@ static const emu_machine_t machine = {
     .render_line = zx_render_line_rgb565,
     .audio_hz = ZX_AUDIO_HZ, .audio_render = zx_audio_render, ...
     .hid_key = hid_key,                               /* keys by HID usage */
+    .gamepad = gamepad,                               /* gamepads as the joystick */
     .choices = choices, .choice_count = 2,            /* the setup screen's rows */
     .disks = &disks,                                  /* drives, image kinds, blank sizes */
     .status = status, .console_command = console_command,
@@ -123,6 +124,16 @@ The window's own keys (the machine gets all the others): Ctrl+Alt+M the setup sc
 Ctrl+Alt+F full screen, Ctrl+Alt+G frees the mouse, Ctrl+Alt+W warp speed, Ctrl+Alt+S a
 screenshot, Ctrl+Alt+R reset, Ctrl+Alt+Q quit. Images can be dropped on the window.
 
+Gamepads (those SDL knows: most USB and Bluetooth ones, up to four) are the machines'
+joysticks: the d-pad or the left stick, A and X fire, B and Y the second button where
+there is one, Start Return and Back Space (the XL's START and SELECT). The first one
+plugged in is the keyboard's joystick, a second one the other port's (the C64, MSX, XL,
+CoCo, ST). The CoCo's and the IIGS's joysticks are analogue: the stick's position. The
+Coupé's joystick is its keys 6-0, and the machines without one (the PC, Macs,
+Archimedes, QL, Electron, Oric) get keys: the cursor keys, Space, Return, Esc. SDL
+passes a pad on while the window has the focus. A pad SDL doesn't know the buttons of
+wants a line in `SDL_GAMECONTROLLERCONFIG` (the log names it).
+
 The window can be shown on another computer's X display with `ssh -C -Y <the Pi>`: good
 for the setup screen and still pictures, but every changed picture crosses the network
 (8 to 15 a second on a home network): for games, a monitor on the Pi.
@@ -138,8 +149,8 @@ uses an existing `rpi5emu/settings.ini` under the config directory if
 - The machine READMEs describe Pi compatibility checks. The Linux amd64 and macOS
   arm64 builds were checked with console and screenshot smoke tests on ZX Spectrum
   and IBM PC. Interactive macOS input and audio still need testing.
-- No game controllers yet: the joysticks are the keypad and cursor keys, as with the
-  boards' Bluetooth keyboards.
+- Gamepads were tested with SDL's virtual ones (the console's `pad`), not yet with a
+  real pad.
 
 ## Licence
 

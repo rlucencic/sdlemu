@@ -23,7 +23,7 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
 | Path | What |
 |---|---|
 | `include/emu/emu.h` | The machine interface and the runtime's API |
-| `src/emu.c` | Options, the window and its picture (main thread), the emulation thread (paced by the clock; sound into an SDL stream after each frame, its rate nudged), holds (`emu_paused()`, the setup screen), input (Ctrl+Alt keys, HID usages = SDL scancodes, mouse capture), stats thread, status JSON (the boards' `/api/status` shape) |
+| `src/emu.c` | Options, the window and its picture (main thread), the emulation thread (paced by the clock; sound into an SDL stream after each frame, its rate nudged), holds (`emu_paused()`, the setup screen), input (Ctrl+Alt keys, HID usages = SDL scancodes, mouse capture; gamepads: the machine's `gamepad()`, else keys, counted with the keyboard's; the console's virtual pads), stats thread, status JSON (the boards' `/api/status` shape) |
 | `src/ui.c` | The setup screen: SDL drawing on a 1024 x 600 canvas scaled to the window; SDL3_ttf text (Ubuntu or DejaVu font) or SDL's 8 x 8 debug font |
 | `src/web.c` | The boards' web page (esp32emu's `web/index.html`, built in by `cmake/embed.cmake`) and its API, a thread a connection |
 | `src/console.c` | Line commands from stdin and 127.0.0.1:6400 |
@@ -105,7 +105,10 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   out.png` (a forwarded window as shown here; xwd), `setup` and `t x y`
   (the setup screen; Start is `t 900 554`, Disks `t 112 554`, the first
   row's buttons at y 167), `warp on|off` (frames back to back: its speed
-  in `i` is how many times real time it runs), `curl
+  in `i` is how many times real time it runs), `pad 0 up a` (the
+  console's gamepad 0, SDL's virtual one, plugged in as the next free pad:
+  what's named held, the rest let go; `lx=-1 ly=0.5` the stick, `pad 0
+  off` unplugs it; `i` lists the pads), `curl
   http://robert-pi5.local:8080/api/status`. `i`'s sound line: the queue
   (~62 ms), the stream's rate correction (the machine's frame-rate offset
   once settled: C64 -0.25%, PAL MSX -0.33%, the XL +0.3%), how often it ran
@@ -301,7 +304,12 @@ look at the new picture, commit it.
   and the last command's output, its ECHO loaded from the floppy): a line
   at a time; and Ctrl-L cleared the CLI's window but upset the next line
   (`echo "*Ec"` clears it). Look at each recorded reference at its own
-  size, and run the suite twice.
+  size, and run the suite twice. The pad's checks (2026-11-30) hold a
+  joystick only where it has lines of its own: the C64's port 2 and the
+  CPC's joystick are keyboard lines (held while typing they type; the
+  C64's up with RETURN read as other keys), the CoCo's and IIGS's buttons
+  the keyboard's or Apple keys'; and the IIGS's PDL(0) at the end read 2 to
+  5, run to run.
 - **The sound queue sat low on machines slower than their frame rate**:
   the clock paces frames at the machine's whole `mode.hz`, its own rate
   differs (the C64's 50.125, the PAL MSX's 50.16, the Macs' 60.15: up to a
@@ -317,12 +325,25 @@ look at the new picture, commit it.
   when it ran dry (a drained SDL stream reports 7 samples, not 0). The
   pitches were right before and after (0.04-0.33% off from the pacing:
   inaudible).
+- **Gamepads** (2026-11-30): SDL passes a pad's events on only while a
+  window has the keyboard focus (and lets its buttons go when it loses
+  it); headless (`offscreen`) has none, so the runtime sets
+  `SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS` there. SDL's name for a
+  gamepad is its mapping's: the console's two virtual pads both came out
+  "console pad 0"; the joystick's name is the device's. And a pad plugged
+  in at rest matched the machine's "nothing held" and wasn't sent: the
+  IIGS's game port stayed "no joystick" (PDL 255) till the stick moved;
+  the first state is sent always now.
 
 ## To do
 
-- Nothing planned. Every ESP32 machine has its desktop sibling now, the
-  SAM Coupé (`sdlcoupe`, 2026-11-29: its CLAUDE.md says what was checked)
-  the last.
+- A real gamepad on the Pi (only SDL's virtual ones so far), and
+  keyboard plus pad holding the same key (counted: needs real keys,
+  xdotool). The boards have no gamepads: esp32emu's USB host would need
+  HID gamepad reports parsed (the machines' `gamepad()` hooks would carry
+  over).
+- Every ESP32 machine has its desktop sibling now, the SAM Coupé
+  (`sdlcoupe`, 2026-11-29: its CLAUDE.md says what was checked) the last.
 
 ## Working with the user
 
