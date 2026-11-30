@@ -363,13 +363,11 @@ look at the new picture, commit it.
 
 ## To do
 
-- The warnings the build check shows in the cores (2026-11-30): esp32ami's
-  `blitter.c:430` and `floppy.c:539` (unused variables, GCC and clang),
-  `mem.c:1267` (clang: `cia_peek()`'s byte unset when the address isn't
-  a CIA's: the caller ignores it, but `*v` takes an uninitialised byte);
-  esp32emu's `x87.c:605-613` (GCC 13: `eb`, `mb` maybe uninitialised) and
-  Musashi's `m68kcpu.h:2345` in sdlmac3 (clang: `&&` with a constant).
-  Board builds to check when fixing them.
+- The build check's last warnings, macOS's alone (2026-11-30; the cores'
+  fixed that day): sdlpc's and sdlarc's picture copier waits on a POSIX
+  unnamed semaphore, which macOS hasn't got (`sem_init()` deprecated,
+  and it fails): there the copier thread never starts and the core copies
+  each frame in the emulation thread. SDL's semaphores would do.
 
 - A real gamepad on the Pi (only SDL's virtual ones so far), and
   keyboard plus pad holding the same key (counted: needs real keys,
