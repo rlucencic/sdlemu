@@ -40,6 +40,7 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
 | `tools/pi.ps1`, `tools/console.ps1` | The same from Windows (PowerShell 7.4+): the trees synced through git, not rsync |
 | `tools/capture.sh`, `tools/xwd2png.py` | The forwarded window as a PNG |
 | `tools/smoke.py`, `tests/smoke/` | The smoke test (run on the Pi): every machine headless with scratch data and settings, typed into (`T`, `u`), its picture against `tests/smoke/<machine>.png`; `--record` makes those, `--list` says which disk images a test needs (named in `~/sdlemu/smoke.conf`, not in git) |
+| `tools/ci_build.sh`, `.github/workflows/build.yml` | The build check: every machine configured afresh in a folder of its own (`--out`, default `/tmp/sdlemu-ci`; the projects' `build/` untouched), its warnings counted, then (`--run`) started headless without ROMs and its setup screen taken through the console (`setup-<machine>.png`), `q`; `--clone` fetches the repos missing beside sdlemu. The workflow runs it on GitHub on a push to sdlemu and nightly: Linux x86-64 against SDL 3.2.30 built from source (the oldest the README claims; no SDL3_ttf: the 8 x 8 font), macOS arm64 with Homebrew's SDL 3 and SDL3_ttf; the table, commits built and warnings in the run's summary, logs and pictures as artifacts |
 | `tools/data_folders.sh` | An old data folder's shared `roms/`, `floppies/`, `disks/`, `atari/` into the machines' own folders, and the CBM's, CoCo's, CPC's and MSX's cartridges into their `roms/` (run on the Pi; `-n` only says) |
 
 ## Developing (the user's setup)
@@ -175,7 +176,11 @@ doesn't have (`rom_store_is_rom()`; `rom_store_from_sd()` and
 `rom_store_source()`: on the Pi every ROM is from the data folder), and
 the build: the Musashi options in `sdkconfig.defaults`, files `-include`d
 by the sibling's `CMakeLists.txt`. Build the whole matrix with a fresh
-configure, look at each machine's card (`curl .../api/status`), and run
+configure (`ssh robert-pi5 Development/sdlemu/tools/ci_build.sh --run`:
+~7 minutes on the Pi; 3 on the Linux PC, whose Ubuntu 24.04 base has no
+SDL 3: built from source as the workflow does, `PKG_CONFIG_PATH` and
+`LD_LIBRARY_PATH` to it; the GitHub workflow does it nightly from the
+repos' `main`), look at each machine's card (`curl .../api/status`), and run
 the smoke test: `ssh robert-pi5 python3 Development/sdlemu/tools/smoke.py`
 (~7 minutes; `smoke.py zx cbm` some; a failed one's pictures and its
 differences in red in `/tmp/sdlemu-smoke/out` there). A reference changes
@@ -334,8 +339,27 @@ look at the new picture, commit it.
   in at rest matched the machine's "nothing held" and wasn't sent: the
   IIGS's game port stayed "no joystick" (PDL 255) till the stick moved;
   the first state is sent always now.
+- **Incremental builds hide warnings; one SDL setup hides the others'
+  paths** (2026-11-30, the build check's first runs): the Pi's builds of
+  all 18 said "0 warnings" while esp32ami's `blitter.c` and `floppy.c`
+  had an unused variable each, never compiled again since. Clang saw what
+  GCC didn't (a counter in `audio_pump()` set and never read). And without
+  SDL3_ttf, as on Linux x86-64 against SDL 3.2, the setup screen's key
+  hints in SDL's wider 8 x 8 font ran into Disks and Start (now as many
+  as fit): no machine here had drawn that font. `ci_build.sh` configures
+  afresh, and the workflow builds with Apple clang and without SDL3_ttf.
+  GitHub turns a public repo's nightly workflow off after 60 days without
+  a commit (the Actions tab turns it on again).
 
 ## To do
+
+- The warnings the build check shows in the cores (2026-11-30): esp32ami's
+  `blitter.c:430` and `floppy.c:539` (unused variables, GCC and clang),
+  `mem.c:1267` (clang: `cia_peek()`'s byte unset when the address isn't
+  a CIA's: the caller ignores it, but `*v` takes an uninitialised byte);
+  esp32emu's `x87.c:605-613` (GCC 13: `eb`, `mb` maybe uninitialised) and
+  Musashi's `m68kcpu.h:2345` in sdlmac3 (clang: `&&` with a constant).
+  Board builds to check when fixing them.
 
 - A real gamepad on the Pi (only SDL's virtual ones so far), and
   keyboard plus pad holding the same key (counted: needs real keys,

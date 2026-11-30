@@ -1,0 +1,86 @@
+# Every sdl* machine built afresh from the repos' main, then started headless
+# without ROMs (its setup screen drawn, the console answering): on Linux x86-64
+# against SDL 3.2, the oldest the README claims (from source: Ubuntu 24.04 has
+# no SDL 3; no SDL3_ttf, so the setup screen in SDL's 8 x 8 font), and on macOS
+# arm64 with Homebrew's SDL 3 and SDL3_ttf. On a push to sdlemu, and nightly:
+# the esp32 siblings' cores and the sdl projects change without a push here.
+# tools/ci_build.sh does the work (run it at home too); the table, the commits
+# built and the warnings in the run's summary, the logs and setup screens in
+# its artifacts.
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SDL_VERSION: 3.2.30
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux x86-64, os: ubuntu-24.04 }
+          - { name: macOS arm64, os: macos-latest }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: sdlemu
+
+      - name: Packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build libpng-dev zlib1g-dev
+
+      - name: Packages
+        if: runner.os == 'macOS'
+        run: brew install ninja pkgconf sdl3 sdl3_ttf libpng
+
+      - name: SDL ${{ env.SDL_VERSION }} from the cache
+        if: runner.os == 'Linux'
+        id: sdl
+        uses: actions/cache@v6
+        with:
+          path: ~/sdl3
+          key: sdl3-${{ env.SDL_VERSION }}-${{ matrix.os }}
+
+      - name: SDL ${{ env.SDL_VERSION }} from source
+        if: runner.os == 'Linux' && steps.sdl.outputs.cache-hit != 'true'
+        run: |
+          git -c advice.detachedHead=false clone -q --depth 1 --branch release-$SDL_VERSION \
+              https://github.com/libsdl-org/SDL "$RUNNER_TEMP/sdl-src"
+          cmake -S "$RUNNER_TEMP/sdl-src" -B "$RUNNER_TEMP/sdl-build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_INSTALL_PREFIX="$HOME/sdl3" -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+          cmake --build "$RUNNER_TEMP/sdl-build"
+          cmake --install "$RUNNER_TEMP/sdl-build"
+
+      - name: SDL ${{ env.SDL_VERSION }} on the paths
+        if: runner.os == 'Linux'
+        run: |
+          echo "PKG_CONFIG_PATH=$HOME/sdl3/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$HOME/sdl3/lib" >> "$GITHUB_ENV"
+
+      - name: The machines built and started
+        run: sdlemu/tools/ci_build.sh --clone --run --out "$RUNNER_TEMP/out"
+
+      - name: Logs and setup screens
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/out/*.log
+            ${{ runner.temp }}/out/setup-*.png
+          if-no-files-found: ignore

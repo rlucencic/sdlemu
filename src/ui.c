@@ -308,8 +308,21 @@ static void page_main(void)
     }
     const char *go = !emu_started() ? "Start" : changed() ? "Restart" : "Back";
     button(CANVAS_W - 212, by, 180, 48, go, true, C_BUTTON, A_START, 0, 0);
-    const char *keys = "Ctrl+Alt+M this screen   Ctrl+Alt+F full screen   Esc back";
-    text(F_SMALL, (CANVAS_W - text_width(F_SMALL, keys)) / 2, by + 15, C_DIM, keys);
+    /* the window's keys centred between the two, as many as fit (SDL's 8 x 8
+       font, without SDL3_ttf, is wider: all three ran into the buttons) */
+    static const char *const keys[] = {
+        "Ctrl+Alt+M this screen   Ctrl+Alt+F full screen   Esc back",
+        "Ctrl+Alt+M this screen   Esc back",
+        "Esc back",
+    };
+    const float room = 2 * SDL_min(CANVAS_W / 2 - (32 + 160 + 16), (CANVAS_W - 212 - 16) - CANVAS_W / 2);
+    for (size_t i = 0; i < SDL_arraysize(keys); i++) {
+        float w = text_width(F_SMALL, keys[i]);
+        if (w <= room) {
+            text(F_SMALL, (CANVAS_W - w) / 2, by + 15, C_DIM, keys[i]);
+            break;
+        }
+    }
 }
 
 static void page_disks(void)

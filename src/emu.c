@@ -374,7 +374,6 @@ static void audio_pump(void)
     }
     int before = SDL_GetAudioStreamQueued(s_audio) / 4;    /* what the card left since the last frame */
     static int16_t buf[2 * 2048];
-    int put = 0;
     for (int i = 0; i < 64; i++) {
         int n = M->audio_render(buf, 2048);
         if (n <= 0) {
@@ -382,7 +381,6 @@ static void audio_pump(void)
         }
         if (!s_warp) {
             SDL_PutAudioStreamData(s_audio, buf, n * 4);
-            put += n;
         }
         if (n < 2048) {
             break;
