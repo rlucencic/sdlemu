@@ -207,6 +207,26 @@ GitHub has (`tools/nightly.sh`): `ssh robert-pi5
 Development/sdlemu/tools/nightly.sh --status` says how the last night went
 and what had changed since the night before.
 
+The diff from the last follow can't see a change missed before it
+(2026-12-02: esp32ste's Floppy row, 11-29, never reached sdlste, whose
+follow on 11-30 started after it), and commit dates don't tell the last
+sync (many siblings' commits share one rewritten timestamp). To compare a
+pair by content: `port_glue.py` and `port_finish.py` on the sibling's
+`main/` (as it is, or `git archive <commit> main` of each recent commit)
+into a scratch folder, then `diff` with `src/`: the commit whose port
+differs least is the sync point (not the newest one: something to follow),
+and what's left at the newest is the desktop's own (gamepads,
+`shutdown()`, the data folder, pthreads for `portMUX`). That day 17 of
+19 were at their sibling's newest `main/`, the Amiga's later ones were
+board-only (the JIT, ROMs loaded into the working copies), the ST was
+four changes behind. Before the Pi's matrix, sync every project (`for m
+in ...; do tools/pi.sh sdl$m sync; done`): `pi.sh` refreshes only the
+sibling of the project it syncs, and that day the Pi's matrix had built
+18 siblings and esp32emu from older trees. And smoke-test what the matrix
+built: `smoke.py --builds /tmp/sdlemu-ci` (as the nightly does), since
+without it `smoke.py` runs the projects' `build/` programs, which
+`ci_build.sh` never touches: a pass there that day was of older builds.
+
 ## Lessons
 
 - **X forwarding carries every changed picture**: a 704 x 600 window over
