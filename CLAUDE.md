@@ -135,6 +135,13 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   stream.capture.sink=true }' --rate 48000 --channels 2 --format s16 x.wav`
   records it; a sound's pitch from an FFT (numpy is there), holes as runs
   of exact zero inside it (2026-11-29: all 18 machines measured so).
+  On the Linux PC the sink is the user's, other programs playing into it
+  too: record the machine's stream alone. `pw-record --target <the
+  stream's id>` isn't linked to it: the session manager linked the
+  default source instead, the user's **microphone** (2026-12-02). So
+  `pw-record --target 0 -P '{ node.name = "arcrec" }' ...` (linked to
+  nothing), check `pw-link -l` shows nothing on it, then `pw-link
+  sdlarc:output_FL arcrec:input_FL` and the same for FR.
 - Debugging: gdb on the Pi, or `gdb-multiarch` here with `target remote |
   ssh robert@robert-pi5 gdbserver - <program>` (`set sysroot target:`); the
   sources are at the same paths on both. The machines' debugger:
