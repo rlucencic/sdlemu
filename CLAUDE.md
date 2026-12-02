@@ -4,7 +4,7 @@ The SDL 3 desktop side of the esp32emu family. The same CMake projects
 target Linux arm64 (including Raspberry Pi 5), Linux amd64 and macOS arm64.
 Users are `sdlzx`, `sdlcpc`, `sdlcbm`, `sdlcoco`, `sdlgs`, `sdlmsx`,
 `sdlxl`, `sdlste`, `sdlpc`, `sdlmac`, `sdlmac2`, `sdlmac3`, `sdlarc`,
-`sdlami`, `sdlql`, `sdlelectron`, `sdloric` and `sdlcoupe`. Build the
+`sdlami`, `sdlql`, `sdlelectron`, `sdloric`, `sdlcoupe` and `sdlpcw`. Build the
 whole matrix for shared runtime changes.
 
 An SDL machine project compiles its ESP32
@@ -40,7 +40,7 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
 | `tools/pi.ps1`, `tools/console.ps1` | The same from Windows (PowerShell 7.4+): the trees synced through git, not rsync |
 | `tools/capture.sh`, `tools/xwd2png.py` | The forwarded window as a PNG |
 | `tools/smoke.py`, `tests/smoke/` | The smoke test (run on the Pi): every machine headless with scratch data and settings, typed into (`T`, `u`), its picture against `tests/smoke/<machine>.png`; `--record` makes those, `--list` says which disk images a test needs (named in `~/sdlemu/smoke.conf`, not in git); `--builds DIR` takes the programs from `ci_build.sh`'s `--out`, `--out DIR` its logs and pictures; one at a time (a lock: a second waits) |
-| `tools/nightly.sh` | The smoke test every night at 02:30 (the Pi's cron; `--install` puts the line there): its own shallow clones of every repo at GitHub's `main` in `~/sdlemu-nightly` (never the trees `pi.sh` syncs into), all 18 built afresh and started (`ci_build.sh --run`), then `smoke.py` on those builds; `--status` shows the last night's report (what changed since the night before, the build table, the smoke test) and the last two weeks' lines; `runs/<date>/` keeps 14 nights' logs and pictures. A failed night opens a GitHub issue (label `nightly`; later failures comment on it, the next night that passes closes it) through `.github/workflows/nightly-report.yml`: the bot opens it, not the Pi's `gh` (the user's account: GitHub tells no one of their own doings), and mentions the owner; the report with the home folder as `~` and `smoke.conf`'s image names as `<image>` (the repo is public); `SDLEMU_NIGHTLY_ISSUE=dry` writes it without sending |
+| `tools/nightly.sh` | The smoke test every night at 02:30 (the Pi's cron; `--install` puts the line there): its own shallow clones of every repo at GitHub's `main` in `~/sdlemu-nightly` (never the trees `pi.sh` syncs into), all 19 built afresh and started (`ci_build.sh --run`), then `smoke.py` on those builds; `--status` shows the last night's report (what changed since the night before, the build table, the smoke test) and the last two weeks' lines; `runs/<date>/` keeps 14 nights' logs and pictures. A failed night opens a GitHub issue (label `nightly`; later failures comment on it, the next night that passes closes it) through `.github/workflows/nightly-report.yml`: the bot opens it, not the Pi's `gh` (the user's account: GitHub tells no one of their own doings), and mentions the owner; the report with the home folder as `~` and `smoke.conf`'s image names as `<image>` (the repo is public); `SDLEMU_NIGHTLY_ISSUE=dry` writes it without sending |
 | `tools/ci_build.sh`, `.github/workflows/build.yml` | The build check: every machine configured afresh in a folder of its own (`--out`, default `/tmp/sdlemu-ci`; the projects' `build/` untouched), its warnings counted, then (`--run`) started headless without ROMs and its setup screen taken through the console (`setup-<machine>.png`), `q`; `--clone` fetches the repos missing beside sdlemu. The workflow runs it on GitHub on a push to sdlemu and nightly: Linux x86-64 against SDL 3.2.30 built from source (the oldest the README claims; no SDL3_ttf: the 8 x 8 font), macOS arm64 with Homebrew's SDL 3 and SDL3_ttf; the table, commits built and warnings in the run's summary, logs and pictures as artifacts |
 | `tools/ci_docker.sh` | The workflow's Linux job here, in Docker (Ubuntu 24.04, the workflow's packages and SDL from `build.yml`, GCC or `CC=clang`): `ci_build.sh` on the trees beside sdlemu as they are, uncommitted changes too (a workflow or SDL change tried before a push); the image made once (~3 min), then reused; logs and setup screens to `--out` (default `/tmp/sdlemu-ci-docker`) |
 | `tools/data_folders.sh` | An old data folder's shared `roms/`, `floppies/`, `disks/`, `atari/` into the machines' own folders, and the CBM's, CoCo's, CPC's and MSX's cartridges into their `roms/` (run on the Pi; `-n` only says) |
@@ -100,8 +100,9 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   changing.
 - The data folder (`~/sdlemu` on the Pi; the boards' SD cards the same):
   a folder for each machine, the disk config's `.folder` (`zx cpc cbm coco
-  apple2gs msx xl st pc arc amiga ql electron oric coupe`, the three
-  Macs sharing `mac`), its images in it and its ROMs in its `roms/`
+  apple2gs msx xl st pc arc amiga ql electron oric coupe pcw`, the three
+  Macs sharing `mac`; the PCW has no ROM: its `roms/` stays empty), its
+  images in it and its ROMs in its `roms/`
   (`emu_rom_dir()`, made at start; copied from the esp32 projects'
   `roms/`, not in git). Since 2026-11-18
   the cartridges are in `roms/` too (the disk config's `cart_extensions`:
@@ -149,7 +150,7 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
   in without the user's screen, real keys and clicks), here `imagemagick`
   (`xdotool` here since 2026-11-30).
 
-## Porting a machine (how the 17 went)
+## Porting a machine (how the 18 went)
 
 1. `git init` an `sdlX` beside the others; `tools/port_glue.py esp32X
    sdlX`, `tools/port_finish.py sdlX/src/main.c esp32X`, and
@@ -400,8 +401,10 @@ and what had changed since the night before.
   both let go, either order). The boards have no gamepads: esp32emu's USB host would need
   HID gamepad reports parsed (the machines' `gamepad()` hooks would carry
   over).
-- Every ESP32 machine has its desktop sibling now, the SAM Coupé
-  (`sdlcoupe`, 2026-11-29: its CLAUDE.md says what was checked) the last.
+- Every ESP32 machine has its desktop sibling now, the Amstrad PCW
+  (`sdlpcw`, 2026-12-02: its CLAUDE.md says what was checked) the last.
+  It boots from disk alone (no ROM): the smoke test makes its own boot
+  disk; CP/M Plus 1.4 and Mallard BASIC checked on the Linux PC.
 
 ## Working with the user
 

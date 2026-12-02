@@ -12,7 +12,8 @@ pixel as one of the pictures has it (a cursor blinks).
 
 A test that needs a disk image takes its name from <data folder>/smoke.conf,
 "pc = <name in pc/>" lines (--list says what each is), and is skipped without
-it. The ST's floppy is made here (an AUTO program that echoes the keys).
+it. The ST's floppy is made here (an AUTO program that echoes the keys), and
+the PCW's boot disk (a boot sector that shows the keys that have been down).
 
   --record      the first picture of each test as its new reference: look at it
   --list        the tests and what they need
@@ -64,7 +65,7 @@ def joystick_basic(reading, held, start=True):
 PAD_KEYS_RUN = UPPER[:3] + ["T RUN", "u", "pad 0 b", "@0.15", "pad 0"] + BASIC
 
 # Each test: the project, its data folder, setup choices (--choice), disk
-# images (smoke.conf's keys; "st-keys" the floppy made here), console steps
+# images (smoke.conf's keys; "st-keys", "pcw-keys" the disks made here: MADE), console steps
 # ("@n" waits n seconds: in warp, at least n seconds of the machine's time),
 # the part of the picture compared (x, y, width, height; None: all), and what
 # the images are (--list)
@@ -120,6 +121,11 @@ TESTS = [
     # line 10's "1" went instead)
     dict(name="coupe", project="sdlcoupe", folder="coupe",
          steps=["warp on", "@12", "warp off", "@1", "k 2c", "@1"] + LOWER + BASIC),
+    # No ROM and no BASIC: its boot disk's grid of the keys that have been
+    # down (pcw_disk()), typed into, then the pad's up and A (its keys: the
+    # cursor key and Space, which the text hasn't)
+    dict(name="pcw", project="sdlpcw", folder="pcw", images=["pcw-keys"],
+         steps=["@2", "T Hello,PCW!\\n", "u", "pad 0 up a", "@0.3", "pad 0", "@0.5"]),
 ]
 
 # The ST's AUTO program: prints "keys:", then echoes every key (Cconin), a
@@ -152,6 +158,66 @@ def st_floppy(path):
     img[16 * 512:16 * 512 + len(KEYS_PRG)] = KEYS_PRG   # cluster 3
     with open(path, "wb") as f:
         f.write(img)
+
+
+# The PCW's boot program (F010h on, after the boot sector's 16-byte format
+# record): the screen's 22 text rows from block 2, the keyboard's 11 bytes
+# (3FF0h of block 3: FFF0h) ORed into those seen, drawn as a grid, a row a
+# byte, bit 0 leftmost: a cell filled for a key that has been down, a line
+# under each. Its Roller-RAM at 4000h, a blank line at 4200h for the
+# screen's last 10 rows, the keys seen at 4600h
+PCW_BOOT = bytes.fromhex(
+    "F3"                                # di
+    "21008011018001FF3F3600EDB0"        # block 2 (8000h), the picture: cleared
+    "21004211014201FF043600EDB0"        # 4200h-46FFh, the blank line and the keys seen: cleared
+    "DD2100402100400E16"                # IX the Roller-RAM, HL a row's word (block 2), 22 rows
+    "06081E00"                          # row: 8 lines, s = 0
+    "7DB3DD7700DD7401DD23DD231C10F1"    # a line's word: the row's | s
+    "116801190D20E6"                    # the next row 360 words on
+    "0E0A"                              # 10 rows more, blank: 4200h + s (2100h | s)
+    "06081E00"
+    "7BDD7700DD360121DD23DD231C10F1"
+    "0D20EA"
+    "3E20D3F5AFD3F63E40D3F73E07D3F8"    # Roller-RAM at block 1, line 0 first, shown, video on
+    "21F0FF110046060B"                  # main: the keyboard's 11 bytes ORed into those seen
+    "1AB612231310F9"
+    "DD2100462120800E0B"                # IX those seen, HL the first cell (row 0, column 4), 11 rows
+    "E5DD56000608"                      # a row: a byte's 8 bits, bit 0 first
+    "C5CB3A9F5F0602"                    # a cell: 2 columns, FFh if the bit is set
+    "0E07"
+    "73230D20FB"
+    "36FF2310F4"                        # each column's last line FFh: the line under it
+    "01100009C110E6"                    # the next cell 4 columns on
+    "E111A00519DD230D20D6"              # two rows down
+    "18BC")                             # main again
+
+
+def pcw_disk(path):
+    """A 180 KB PCW disk (standard DSK, 40 tracks of 9 sectors) whose boot
+    sector is PCW_BOOT's, its bytes adding up to FFh (a dot-matrix PCW's
+    boot disk)
+    """
+    boot = bytearray(512)
+    boot[0:10] = bytes([0, 0, 40, 9, 2, 1, 3, 2, 0x2A, 0x52])     # the 180 KB format record
+    boot[16:16 + len(PCW_BOOT)] = PCW_BOOT
+    boot[511] = (0xFF - sum(boot[:511])) & 0xFF
+    img = bytearray(256)
+    img[0:34] = b"MV - CPCEMU Disk-File\r\nDisk-Info\r\n"
+    img[0x30], img[0x31] = 40, 1
+    struct.pack_into("<H", img, 0x32, 256 + 9 * 512)
+    for c in range(40):
+        track = bytearray(256)
+        track[0:12] = b"Track-Info\r\n"
+        track[0x10], track[0x14], track[0x15], track[0x16], track[0x17] = c, 2, 9, 0x4E, 0xE5
+        for i in range(9):
+            track[0x18 + i * 8:0x1C + i * 8] = bytes([c, 0, i + 1, 2])
+        img += track + (boot if c == 0 else b"") + b"\xE5" * (9 * 512 - (512 if c == 0 else 0))
+    with open(path, "wb") as f:
+        f.write(img)
+
+
+# The disks made here: their file names and makers
+MADE = {"st-keys": ("keys.st", st_floppy), "pcw-keys": ("keys.dsk", pcw_disk)}
 
 
 def read_conf():
@@ -212,7 +278,7 @@ def run_test(t, conf, record, builds, out):
     program = os.path.join(builds, project, project) if builds else os.path.join(DEV, project, "build", project)
     if not os.path.exists(program):
         return "skipped", f"no {program}"
-    missing = [i for i in t.get("images", []) if i != "st-keys" and i not in conf]
+    missing = [i for i in t.get("images", []) if i not in MADE and i not in conf]
     if missing:
         return "skipped", f"no {', '.join(missing)} in smoke.conf"
     data = os.path.join(BASE, "data")
@@ -228,9 +294,9 @@ def run_test(t, conf, record, builds, out):
         shutil.copytree(roms, os.path.join(folder, "roms"))
     images = []
     for key in t.get("images", []):
-        if key == "st-keys":
-            images.append(os.path.join(folder, "keys.st"))
-            st_floppy(images[-1])
+        if key in MADE:
+            images.append(os.path.join(folder, MADE[key][0]))
+            MADE[key][1](images[-1])
         else:
             images.append(os.path.join(folder, conf[key]))
             shutil.copyfile(os.path.join(DATA, t["folder"], conf[key]), images[-1])

@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>The shared SDL 3 runtime for the desktop emulators on 64-bit Linux and Apple Silicon macOS.</b><br>
-  Used by <a href="https://github.com/rlucencic/sdlzx">sdlzx</a> (ZX Spectrum 128K, +2, +3), <a href="https://github.com/rlucencic/sdlcpc">sdlcpc</a> (Amstrad CPC), <a href="https://github.com/rlucencic/sdlcbm">sdlcbm</a> (Commodore 64, 128), <a href="https://github.com/rlucencic/sdlcoco">sdlcoco</a> (Tandy Color Computer 2, 3), <a href="https://github.com/rlucencic/sdlgs">sdlgs</a> (Apple IIGS), <a href="https://github.com/rlucencic/sdlmsx">sdlmsx</a> (MSX1, MSX2), <a href="https://github.com/rlucencic/sdlxl">sdlxl</a> (Atari 800XL, 130XE), <a href="https://github.com/rlucencic/sdlste">sdlste</a> (Atari STE), <a href="https://github.com/rlucencic/sdlpc">sdlpc</a> (IBM PC/XT and PC/AT), <a href="https://github.com/rlucencic/sdlmac">sdlmac</a> (Macintosh Plus, SE, Classic), <a href="https://github.com/rlucencic/sdlmac2">sdlmac2</a> (Macintosh LC and II), <a href="https://github.com/rlucencic/sdlmac3">sdlmac3</a> (Macintosh LC II and LC III), <a href="https://github.com/rlucencic/sdlarc">sdlarc</a> (Acorn Archimedes), <a href="https://github.com/rlucencic/sdlami">sdlami</a> (Amiga 500, 2000, 600, 1200), <a href="https://github.com/rlucencic/sdlql">sdlql</a> (Sinclair QL), <a href="https://github.com/rlucencic/sdlelectron">sdlelectron</a> (Acorn Electron), <a href="https://github.com/rlucencic/sdloric">sdloric</a> (Oric Atmos) and <a href="https://github.com/rlucencic/sdlcoupe">sdlcoupe</a> (SAM Coupé).
+  Used by <a href="https://github.com/rlucencic/sdlzx">sdlzx</a> (ZX Spectrum 128K, +2, +3), <a href="https://github.com/rlucencic/sdlcpc">sdlcpc</a> (Amstrad CPC), <a href="https://github.com/rlucencic/sdlcbm">sdlcbm</a> (Commodore 64, 128), <a href="https://github.com/rlucencic/sdlcoco">sdlcoco</a> (Tandy Color Computer 2, 3), <a href="https://github.com/rlucencic/sdlgs">sdlgs</a> (Apple IIGS), <a href="https://github.com/rlucencic/sdlmsx">sdlmsx</a> (MSX1, MSX2), <a href="https://github.com/rlucencic/sdlxl">sdlxl</a> (Atari 800XL, 130XE), <a href="https://github.com/rlucencic/sdlste">sdlste</a> (Atari STE), <a href="https://github.com/rlucencic/sdlpc">sdlpc</a> (IBM PC/XT and PC/AT), <a href="https://github.com/rlucencic/sdlmac">sdlmac</a> (Macintosh Plus, SE, Classic), <a href="https://github.com/rlucencic/sdlmac2">sdlmac2</a> (Macintosh LC and II), <a href="https://github.com/rlucencic/sdlmac3">sdlmac3</a> (Macintosh LC II and LC III), <a href="https://github.com/rlucencic/sdlarc">sdlarc</a> (Acorn Archimedes), <a href="https://github.com/rlucencic/sdlami">sdlami</a> (Amiga 500, 2000, 600, 1200), <a href="https://github.com/rlucencic/sdlql">sdlql</a> (Sinclair QL), <a href="https://github.com/rlucencic/sdlelectron">sdlelectron</a> (Acorn Electron), <a href="https://github.com/rlucencic/sdloric">sdloric</a> (Oric Atmos) <a href="https://github.com/rlucencic/sdlcoupe">sdlcoupe</a> (SAM Coupé) and <a href="https://github.com/rlucencic/sdlpcw">sdlpcw</a> (Amstrad PCW 8256, 8512).
 </p>
 
 <p align="center">
@@ -12,7 +12,7 @@
   <img alt="SDL 3" src="https://img.shields.io/badge/SDL-3-1d4ed8">
   <img alt="C" src="https://img.shields.io/badge/C-CMake-555">
   <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-green">
-  <a href="https://github.com/rlucencic/sdlemu/actions/workflows/build.yml"><img alt="The build check: all 18 machines on Linux x86-64 and macOS arm64" src="https://github.com/rlucencic/sdlemu/actions/workflows/build.yml/badge.svg"></a>
+  <a href="https://github.com/rlucencic/sdlemu/actions/workflows/build.yml"><img alt="The build check: all 19 machines on Linux x86-64 and macOS arm64" src="https://github.com/rlucencic/sdlemu/actions/workflows/build.yml/badge.svg"></a>
 </p>
 
 <p align="center">
@@ -148,7 +148,7 @@ uses an existing `rpi5emu/settings.ini` under the config directory if
 ## Limitations
 
 - The machine READMEs describe Pi compatibility checks. On Linux amd64 and macOS
-  arm64, GitHub builds all 18 machines nightly and starts each without its ROMs;
+  arm64, GitHub builds all 19 machines nightly and starts each without its ROMs;
   the ZX Spectrum and IBM PC were also run there with console and screenshot smoke
   tests. Interactive macOS input and audio still need testing.
 - Gamepads were tested with SDL's virtual ones (the console's `pad`), not yet with a
