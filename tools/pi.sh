@@ -27,13 +27,20 @@ sibling=esp32${project#sdl}
 sync() {
     for repo in sdlemu "$project" esp32emu "$sibling"; do
         [ -d "$dev/$repo" ] || continue
-        # a git clone there first when it's on GitHub (then rsync brings the changes)
+        # a git clone there first when it's on GitHub (then rsync brings the
+        # changes); a folder synced before the repo had its origin becomes
+        # a clone in place (index and branch from origin/main, the files and
+        # build folders left as they are)
         url=$(git -C "$dev/$repo" remote get-url origin 2>/dev/null || true)
         if [ -n "$url" ]; then
-            ssh -o BatchMode=yes "$host" "[ -d Development/$repo/.git ] || git clone -q $url Development/$repo"
+            ssh -o BatchMode=yes "$host" "d=Development/$repo; [ -d \$d/.git ] || \
+                if [ -d \$d ]; then (cd \$d && git init -q && git symbolic-ref HEAD refs/heads/main && \
+                    git remote add origin $url && git fetch -q origin && git reset -q origin/main && \
+                    git branch -q -u origin/main); \
+                else git clone -q $url \$d; fi"
         fi
         rsync -a --exclude .git --exclude 'build*/' --exclude managed_components \
-            --exclude 'roms/*.rom' "$dev/$repo" "$host:Development/"
+            --exclude 'roms/*.rom' --exclude 'roms/*.bin' "$dev/$repo" "$host:Development/"
     done
 }
 
