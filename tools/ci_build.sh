@@ -14,7 +14,7 @@
 # .github/workflows/build.yml runs it on Linux x86-64 and macOS arm64.
 # (bash 3.2 and no GNU tools: macOS's)
 set -u
-MACHINES="zx cpc cbm coco gs msx xl ste pc mac mac2 mac3 arc ami ql electron oric coupe pcw"
+MACHINES="zx cpc cbm coco gs msx xl ste pc mac mac2 mac3 arc ami ql electron oric coupe pcw sun sgi"
 here=$(cd "$(dirname "$0")/.." && pwd)
 root=$(dirname "$here")
 out=${TMPDIR:-/tmp}/sdlemu-ci

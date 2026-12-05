@@ -4,8 +4,11 @@ The SDL 3 desktop side of the esp32emu family. The same CMake projects
 target Linux arm64 (including Raspberry Pi 5), Linux amd64 and macOS arm64.
 Users are `sdlzx`, `sdlcpc`, `sdlcbm`, `sdlcoco`, `sdlgs`, `sdlmsx`,
 `sdlxl`, `sdlste`, `sdlpc`, `sdlmac`, `sdlmac2`, `sdlmac3`, `sdlarc`,
-`sdlami`, `sdlql`, `sdlelectron`, `sdloric`, `sdlcoupe` and `sdlpcw`. Build the
-whole matrix for shared runtime changes.
+`sdlami`, `sdlql`, `sdlelectron`, `sdloric`, `sdlcoupe`, `sdlpcw`, and, under
+way since 2026-12-04, `sdlsun` (Sun SPARCstation 1) and `sdlsgi` (SGI IRIS
+Indigo): their cores are their esp32 siblings' own (`../esp32sun`,
+`../esp32sgi`), no esp32emu CPU core. Build the whole matrix for shared
+runtime changes.
 
 An SDL machine project compiles its ESP32
 sibling's platform-independent core (`../esp32zx/components/zx`) and
