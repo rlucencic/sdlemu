@@ -41,6 +41,12 @@ typedef struct {
      */
     int view_w, view_h;
     int src_x, src_w;
+    /* Optional: this frame filtered when scaled (1), whatever the machine's
+     * `scale`: a big black-and-white picture shrunk into the window (the
+     * TT's 1280 x 960 at 800 x 600) keeps its thin lines as grey instead of
+     * losing whole rows to the nearest pixel
+     */
+    int smooth;
 } emu_screen_t;
 
 /* A gamepad as a joystick (the desktop's own: emu_machine_t.gamepad) */

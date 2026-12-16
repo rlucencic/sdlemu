@@ -740,7 +740,7 @@ static void make_texture(const emu_screen_t *mode)
         EMU_LOGE(TAG, "no texture: %s", SDL_GetError());
         return;
     }
-    bool sharp = M->scale == EMU_SCALE_NEAREST;
+    bool sharp = M->scale == EMU_SCALE_NEAREST && !mode->smooth;
 #if SDL_VERSION_ATLEAST(3, 4, 0)
     if (!sharp || !SDL_SetTextureScaleMode(s_texture, SDL_SCALEMODE_PIXELART))
 #endif
@@ -762,7 +762,8 @@ static bool update_picture(void)
         emu_screen_t mode = { 0 };
         M->screen_mode(&mode);
         if (mode.width > 0 && mode.height > 0) {
-            if (mode.width != s_mode.width || mode.height != s_mode.height || s_texture == NULL) {
+            if (mode.width != s_mode.width || mode.height != s_mode.height || mode.smooth != s_mode.smooth ||
+                s_texture == NULL) {
                 pthread_mutex_lock(&s_pixels_lock);
                 free(s_pixels);
                 s_pixels = calloc((size_t)mode.width * mode.height, sizeof(uint16_t));
