@@ -2,7 +2,7 @@
  * The setup screen, as the boards' (esp32emu's setup_ui.c) but drawn with
  * SDL into the window: the machine's choice rows, the sound, the drives
  * and their images, Start / Back / Restart, Reset, Quit. Shown at start
- * (unless --start) and again with Ctrl+Alt+M; the machine waits while it's
+ * (unless --start) and again with HOST_KEYS+M; the machine waits while it's
  * open. Laid out on a 1024 x 600 canvas, scaled to the window.
  *
  * Text through SDL3_ttf when the build has it (a system font), else SDL's
@@ -314,8 +314,8 @@ static void page_main(void)
     /* the window's keys centred between the two, as many as fit (SDL's 8 x 8
        font, without SDL3_ttf, is wider: all three ran into the buttons) */
     static const char *const keys[] = {
-        "Ctrl+Alt+M this screen   Ctrl+Alt+F full screen   Esc back",
-        "Ctrl+Alt+M this screen   Esc back",
+        HOST_KEYS "+M this screen   " HOST_KEYS "+F full screen   Esc back",
+        HOST_KEYS "+M this screen   Esc back",
         "Esc back",
     };
     const float room = 2 * SDL_min(CANVAS_W / 2 - (32 + 160 + 16), (CANVAS_W - 212 - 16) - CANVAS_W / 2);

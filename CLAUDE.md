@@ -26,7 +26,7 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
 | Path | What |
 |---|---|
 | `include/emu/emu.h` | The machine interface and the runtime's API |
-| `src/emu.c` | Options, the window and its picture (main thread), the emulation thread (paced by the clock; sound into an SDL stream after each frame, its rate nudged), holds (`emu_paused()`, the setup screen), input (Ctrl+Alt keys, HID usages = SDL scancodes, mouse capture; gamepads: the machine's `gamepad()`, else keys, counted with the keyboard's; the console's virtual pads), stats thread, status JSON (the boards' `/api/status` shape) |
+| `src/emu.c` | Options, the window and its picture (main thread), the emulation thread (paced by the clock; sound into an SDL stream after each frame, its rate nudged), holds (`emu_paused()`, the setup screen), input (Ctrl+Alt keys, Ctrl+Cmd on macOS: `HOST_KEYS` in emu_internal.h; HID usages = SDL scancodes, mouse capture; gamepads: the machine's `gamepad()`, else keys, counted with the keyboard's; the console's virtual pads), stats thread, status JSON (the boards' `/api/status` shape) |
 | `src/ui.c` | The setup screen: SDL drawing on a 1024 x 600 canvas scaled to the window; SDL3_ttf text (Ubuntu or DejaVu font; on macOS Helvetica or Arial) or SDL's 8 x 8 debug font |
 | `src/web.c` | The boards' web page (esp32emu's `web/index.html`, built in by `cmake/embed.cmake`) and its API, a thread a connection |
 | `src/console.c` | Line commands from stdin and 127.0.0.1:6400 |

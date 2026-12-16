@@ -123,7 +123,7 @@ static char s_rom_dir[1100];
 static atomic_bool s_started;           /* start() succeeded */
 static atomic_bool s_quit;
 static atomic_bool s_reset_requested;
-static atomic_bool s_warp;              /* run as fast as it goes (Ctrl+Alt+W) */
+static atomic_bool s_warp;              /* run as fast as it goes (HOST_KEYS+W) */
 static atomic_uint s_frames;            /* frames emulated */
 static uint64_t s_session_start;
 
@@ -1120,7 +1120,7 @@ static void grab(bool on)
         M->hid_mouse(0, 0, 0);
     }
     s_redraw = true;
-    EMU_LOGI(TAG, on ? "the mouse is the machine's (Ctrl+Alt+G lets go)" : "the mouse is free");
+    EMU_LOGI(TAG, on ? "the mouse is the machine's (" HOST_KEYS "+G lets go)" : "the mouse is free");
 }
 
 /* A key down in the machine while the keyboard or a gamepad holds it */
@@ -1210,7 +1210,9 @@ void emu_ui_toggle(void)
     SDL_PushEvent(&e);
 }
 
-/* Ctrl+Alt+<key>: the window's own keys, not the machine's */
+/* HOST_KEYS+<key> (Ctrl+Alt, Ctrl+Cmd on macOS): the window's own keys, not
+ * the machine's
+ */
 static bool host_key(SDL_Scancode sc)
 {
     char made[1200];
@@ -1244,7 +1246,7 @@ static bool host_key(SDL_Scancode sc)
     }
 }
 
-/* Ctrl+Alt+<key> is the window's, else the setup screen's while it's open,
+/* HOST_KEYS+<key> is the window's, else the setup screen's while it's open,
  * else the machine's
  */
 static void key_event(const SDL_Event *e)
@@ -1258,7 +1260,7 @@ static void key_event(const SDL_Event *e)
         s_swallow[sc] = false;
         return;
     }
-    if (k->down && !k->repeat && (k->mod & SDL_KMOD_CTRL) && (k->mod & SDL_KMOD_ALT) && host_key(sc)) {
+    if (k->down && !k->repeat && (k->mod & SDL_KMOD_CTRL) && (k->mod & HOST_MOD) && host_key(sc)) {
         s_swallow[sc] = true;
         return;
     }
@@ -1717,7 +1719,7 @@ static void update_title(void)
         snprintf(title, sizeof(title), "%s - stopped in the debugger", M->name);
     } else {
         snprintf(title, sizeof(title), "%s - %d%%%s%s", M->name, info.speed, s_warp ? " (warp)" : "",
-                 s_grabbed ? " - Ctrl+Alt+G frees the mouse" : "");
+                 s_grabbed ? " - " HOST_KEYS "+G frees the mouse" : "");
     }
     SDL_SetWindowTitle(s_window, title);
 }
@@ -1965,7 +1967,7 @@ static void usage(const char *prog, FILE *f)
             "  -d, --data DIR       the data folder: a folder for each machine, its disks\n"
             "                       and its roms/\n"
             "                       (default $SDLEMU_HOME, else ~/sdlemu)\n"
-            "  -f, --fullscreen     start full screen (Ctrl+Alt+F switches)\n"
+            "  -f, --fullscreen     start full screen (" HOST_KEYS "+F switches)\n"
             "  -s, --scale N        the window's size: N times the machine's own (default 1)\n"
             "  -c, --choice L=NAME  a setup choice, e.g. --choice %s=%s (kept, as the\n"
             "                       boards' setup screen)\n"
@@ -1979,9 +1981,9 @@ static void usage(const char *prog, FILE *f)
             "                       127.0.0.1:PORT\n"
             "  -v, --verbose\n"
             "  -h, --help\n\n"
-            "Keys: Ctrl+Alt+M the setup screen, Ctrl+Alt+F full screen, Ctrl+Alt+G frees\n"
-            "the mouse (a click in the window gives it to the machine), Ctrl+Alt+W warp\n"
-            "speed, Ctrl+Alt+S screenshot, Ctrl+Alt+R reset, Ctrl+Alt+Q quit. Images can\n"
+            "Keys: " HOST_KEYS "+M the setup screen, " HOST_KEYS "+F full screen, " HOST_KEYS "+G frees\n"
+            "the mouse (a click in the window gives it to the machine), " HOST_KEYS "+W warp\n"
+            "speed, " HOST_KEYS "+S screenshot, " HOST_KEYS "+R reset, " HOST_QUIT " quit. Images can\n"
             "be dropped on the window.\n",
             prog, M->name, prog, M->choice_count ? M->choices[0].label : "Model",
             M->choice_count ? M->choices[0].names[0] : "1");

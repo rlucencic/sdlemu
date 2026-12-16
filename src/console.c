@@ -70,7 +70,7 @@ static const char *const s_help =
     "v [0-100|m]        volume, or mute / unmute\n"
     "setup              the setup screen open, or back to the machine\n"
     "t <x> <y>          a click on the setup screen (laid out 1024 x 600)\n"
-    "warp [on|off]      as fast as it goes, no sound (Ctrl+Alt+W), or real speed\n"
+    "warp [on|off]      as fast as it goes, no sound (" HOST_KEYS "+W), or real speed\n"
     "u [seconds]        until the machine has typed what T gave it (at most 60 s)\n"
     "pad <n> [buttons]  the console's gamepad n (plugged in as the next free pad):\n"
     "                   a b x y start back up down left right lx=<-1..1> ly=<-1..1>\n"

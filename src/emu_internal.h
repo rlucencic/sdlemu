@@ -7,6 +7,22 @@
 #include <stdint.h>
 #include <string.h>
 
+/* The window's own keys: Ctrl+Alt+<key>, on macOS Ctrl+Cmd+<key> (Option,
+ * SDL's Alt, is a key the machines want there). HOST_KEYS names them in the
+ * window's title, the setup screen and --help. Ctrl+Cmd+Q is macOS's Lock
+ * Screen and never reaches the window: there Cmd+Q quits (SDL's menu, its
+ * SDL_EVENT_QUIT), and HOST_QUIT says so.
+ */
+#ifdef __APPLE__
+#define HOST_MOD SDL_KMOD_GUI
+#define HOST_KEYS "Ctrl+Cmd"
+#define HOST_QUIT "Cmd+Q"
+#else
+#define HOST_MOD SDL_KMOD_ALT
+#define HOST_KEYS "Ctrl+Alt"
+#define HOST_QUIT "Ctrl+Alt+Q"
+#endif
+
 /* The colon to print after a drive's name, none when the name ends in one
  * (DF0:, C:, D1:)
  */
@@ -19,7 +35,7 @@ static inline const char *emu_drive_colon(const char *drive_name)
 /* emu.c */
 bool emu_started(void);
 void emu_quit(void);
-/* Warp: frames as fast as they go, no sound (Ctrl+Alt+W, the console's warp) */
+/* Warp: frames as fast as they go, no sound (HOST_KEYS+W, the console's warp) */
 bool emu_warp(void);
 void emu_set_warp(bool on);
 const char *emu_message(void);
