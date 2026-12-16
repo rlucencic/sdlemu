@@ -64,7 +64,7 @@ sudo apt install build-essential cmake ninja-build pkg-config \
 On Apple Silicon macOS with Xcode Command Line Tools and Homebrew:
 
 ```sh
-brew install cmake ninja pkgconf sdl3 libpng zlib
+brew install cmake ninja pkgconf sdl3 sdl3_ttf libpng zlib
 ```
 
 Build a machine with its siblings cloned side by side:
