@@ -15,6 +15,7 @@
 #include <math.h>
 #ifdef __APPLE__
 #include <mach/mach.h>
+#include <sys/sysctl.h>
 #endif
 #include <pthread.h>
 #include <signal.h>
@@ -1766,6 +1767,28 @@ static void emu_host_info(emu_host_info_t *h)
         }
         freeifaddrs(ifs);
     }
+#ifdef __APPLE__
+    /* No /proc: the boot time, the memory's size and the VM's page counts
+       (available: free and inactive pages, as psutil counts them) */
+    struct timeval boot;
+    size_t size = sizeof(boot);
+    if (sysctlbyname("kern.boottime", &boot, &size, NULL, 0) == 0 && boot.tv_sec > 0) {
+        h->uptime = (long)(time(NULL) - boot.tv_sec);
+    }
+    uint64_t memsize = 0;
+    size = sizeof(memsize);
+    if (sysctlbyname("hw.memsize", &memsize, &size, NULL, 0) == 0) {
+        h->mem_total = memsize;
+    }
+    vm_statistics64_data_t vm;
+    mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+    vm_size_t page = 0;
+    if (h->mem_total && host_page_size(mach_host_self(), &page) == KERN_SUCCESS &&
+        host_statistics64(mach_host_self(), HOST_VM_INFO64, (host_info64_t)&vm, &count) == KERN_SUCCESS) {
+        h->mem_free = ((uint64_t)vm.free_count + vm.inactive_count) * page;
+    }
+    f = NULL;
+#else
     double up = 0;
     f = fopen("/proc/uptime", "r");
     if (f) {
@@ -1776,6 +1799,7 @@ static void emu_host_info(emu_host_info_t *h)
     }
     h->uptime = (long)up;
     f = fopen("/proc/meminfo", "r");
+#endif
     char line[128];
     while (f && fgets(line, sizeof(line), f)) {
         unsigned long long kb;
