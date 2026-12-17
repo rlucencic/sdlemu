@@ -2083,7 +2083,7 @@ static void parse_options(int argc, char **argv)
 
 static void make_dirs(const char *path)
 {
-    char dir[1024];
+    char dir[sizeof(s_rom_dir) + 1];        /* (the longest path given, and its '/') */
     snprintf(dir, sizeof(dir), "%s/", path);
     for (char *p = dir + 1; *p; p++) {
         if (*p == '/') {
