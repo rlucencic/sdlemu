@@ -125,7 +125,8 @@ The window's own keys (the machine gets all the others): Ctrl+Alt+M the setup sc
 Ctrl+Alt+F full screen, Ctrl+Alt+G frees the mouse, Ctrl+Alt+W warp speed, Ctrl+Alt+S a
 screenshot, Ctrl+Alt+R reset, Ctrl+Alt+Q quit. On macOS they are Ctrl+Cmd instead
 (Option is the machines' Alt key there), and Cmd+Q quits: Ctrl+Cmd+Q is macOS's Lock
-Screen. Images can be dropped on the window.
+Screen. The window's title names the setup screen's key, and the way back to the
+machine while it's open. Images can be dropped on the window.
 
 Gamepads (those SDL knows: most USB and Bluetooth ones, up to four) are the machines'
 joysticks: the d-pad or the left stick, A and X fire, B and Y the second button where

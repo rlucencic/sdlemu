@@ -1727,15 +1727,18 @@ static void update_title(void)
     emu_info_t info;
     emu_info(&info);
     char title[256];
+    /* (the setup screen's key named in the title, both ways: the user's
+     * request, 2026-12-17)
+     */
     if (ui_is_open()) {
-        snprintf(title, sizeof(title), "%s - setup", M->name);
+        snprintf(title, sizeof(title), "%s - setup%s", M->name, s_started ? " - " HOST_KEYS "+M back" : "");
     } else if (!s_started) {
         snprintf(title, sizeof(title), "%s", M->name);
     } else if (info.state == EMU_STOPPED) {
         snprintf(title, sizeof(title), "%s - stopped in the debugger", M->name);
     } else {
-        snprintf(title, sizeof(title), "%s - %d%%%s%s", M->name, info.speed, s_warp ? " (warp)" : "",
-                 s_grabbed ? " - " HOST_KEYS "+G frees the mouse" : "");
+        snprintf(title, sizeof(title), "%s - %d%%%s - " HOST_KEYS "+M setup%s", M->name, info.speed,
+                 s_warp ? " (warp)" : "", s_grabbed ? ", " HOST_KEYS "+G frees the mouse" : "");
     }
     SDL_SetWindowTitle(s_window, title);
 }
