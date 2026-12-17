@@ -27,6 +27,8 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
 |---|---|
 | `include/emu/emu.h` | The machine interface and the runtime's API |
 | `src/emu.c` | Options, the window and its picture (main thread; a frame's `emu_screen_t.smooth` filters it whatever the machine's scale: sdltt's TT High, 1280 x 960 shrunk into the window), the emulation thread (paced by the clock; sound into an SDL stream after each frame, its rate nudged), holds (`emu_paused()`, the setup screen), input (Ctrl+Alt keys, Ctrl+Cmd on macOS: `HOST_KEYS` in emu_internal.h; HID usages = SDL scancodes, mouse capture; gamepads: the machine's `gamepad()`, else keys, counted with the keyboard's; the console's virtual pads), stats thread, status JSON (the boards' `/api/status` shape) |
+| `src/menu.c` | The window's menus (2026-12-17, the user's request): File, View, Command and Disks (`emu_menus[]`, a drive's lines from `disks_name()`), and the bar drawn at the window's top where the system has none (Linux; macOS with `SDLEMU_DRAWN_MENU=1`): 24 points high, the picture and the setup screen below it (`menubar_height()`), a menu down on a click, its item run on the release; the commands are emu.c's (`emu_command()`, `_enabled()`, `_checked()`), the console's `menu <cmd> [drive]` and `click <x> <y>` drive them |
+| `src/menu_mac.m` | The same menus on the Mac's menu bar (Cocoa, after SDL's application menu, before its Window menu): items with keys take Ctrl+Cmd+key before the window, run through SDL's events (`emu_command_async()`), ticked and greyed as they open, the Disks menu made again each time (`menuNeedsUpdate:`) |
 | `src/ui.c` | The setup screen: SDL drawing on a 1024 x 600 canvas scaled to the window; SDL3_ttf text (Ubuntu or DejaVu font; on macOS Helvetica or Arial) or SDL's 8 x 8 debug font |
 | `src/web.c` | The boards' web page (esp32emu's `web/index.html`, built in by `cmake/embed.cmake`) and its API, a thread a connection |
 | `src/console.c` | Line commands from stdin and 127.0.0.1:6400 |
@@ -236,6 +238,33 @@ sibling of the project it syncs, and that day the Pi's matrix had built
 built: `smoke.py --builds /tmp/sdlemu-ci` (as the nightly does), since
 without it `smoke.py` runs the projects' `build/` programs, which
 `ci_build.sh` never touches: a pass there that day was of older builds.
+
+## The View menu's scale (2026-12-17)
+
+Scale 1x, 2x, 4x, 8x: the window's content is the machine's picture
+(`src_w` or `width` x `height`) times that in window points (a Retina
+point is 2 x 2 pixels), its pixels square (not the monitor's aspect: the
+user's call), plus the drawn bar; `picture_rect()` then draws a whole
+number of window pixels a pixel. The window follows the machine's modes
+(`update_picture()` sees a new shape, `apply_scale()` sets the size),
+shrunk in its shape to the display's usable area (the window's borders
+counted) and moved back onto it. The setup screen gets at least the first
+window's size (`size_for_setup()`: its 1024 x 600 canvas is unreadable at
+320 x 200), the scale's size again after it. A resize that isn't ours (no
+size set, full screen or maximised in the last 1.5 s, and more than 2
+points from the size asked) is the user's: the scale goes off and the
+picture is fitted in the machine's aspect as before. Settings `window`:
+`<program>_scale` (0 off) and `<program>_smooth` (Smooth Picture:
+filtered whatever the machine says). Checked headless on the Mac (the
+drawn bar on) and the Pi: sdltt at 2x 640 x 424 (ST Low and the bar), 1x
+320 x 224, 4x shrunk to the offscreen display's 1024 x 664, TT Medium
+chosen in TOS at 1x 640 x 504, the setup screen 960 x 624 and back; the
+Disks menu's New Blank Disk and Eject; on the Mac's Retina screen 2x
+640 x 400 points (1280 x 800 pixels) for ST Low; every sdl* machine built
+and started (`ci_build.sh --run`, 0 new warnings). Not checked by a
+script: the Mac's menu bar itself (System Events wants Accessibility
+access the shell hasn't got) and Insert...'s file dialog (it would open
+on the user's screen): by eye.
 
 ## Lessons
 

@@ -22,7 +22,11 @@ what=${2:-build}
 shift 2 || true
 host=${RPI5_HOST:-robert-pi5}
 dev=$(cd "$(dirname "$0")/../.." && pwd)
-sibling=esp32${project#sdl}
+# (sdltt's core is esp32ste's, built with ST_TT)
+case $project in
+sdltt) sibling=esp32ste ;;
+*) sibling=esp32${project#sdl} ;;
+esac
 
 sync() {
     for repo in sdlemu "$project" esp32emu "$sibling"; do

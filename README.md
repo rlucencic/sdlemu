@@ -128,6 +128,15 @@ screenshot, Ctrl+Alt+R reset, Ctrl+Alt+Q quit. On macOS they are Ctrl+Cmd instea
 Screen. The window's title names the setup screen's key, and the way back to the
 machine while it's open. Images can be dropped on the window.
 
+The menus (the Mac's menu bar; on Linux a bar drawn at the window's top): **File**
+(Open Data Folder, Exit), **View** (Scale 1x, 2x, 4x, 8x: the machine's own pixels
+times that, square, the window following the machine's screen modes and kept for
+the next start, Ctrl+Alt+1, 2, 4, 8; Full Screen; Smooth Picture), **Command** (Show
+Setup Page, Show Web Page, Reset, Warp Speed, Screenshot, Free the Mouse) and
+**Disks** (each drive's image, Insert... through a file dialog, Eject, New Blank
+Disk). Dragging the window's size turns the scale off. While the machine has the
+mouse, Ctrl+Alt+G frees it to reach the drawn bar.
+
 Gamepads (those SDL knows: most USB and Bluetooth ones, up to four) are the machines'
 joysticks: the d-pad or the left stick, A and X fire, B and Y the second button where
 there is one, Start Return and Back Space (the XL's START and SELECT). The first one

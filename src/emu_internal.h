@@ -78,6 +78,69 @@ void emu_pads_text(char *buf, size_t len);
  */
 bool emu_pad_command(const char *args);
 
+/* The window's commands: the menus' (the Mac's menu bar, menu.c's drawn
+ * one on Linux) and the host keys' (2026-12-17, the user's request: a menu
+ * bar for every machine). A drive's commands take its number.
+ */
+typedef enum {
+    CMD_NONE,                   /* a separator */
+    CMD_OPEN_FOLDER, CMD_EXIT,
+    CMD_SCALE_1, CMD_SCALE_2, CMD_SCALE_4, CMD_SCALE_8, CMD_FULLSCREEN, CMD_SMOOTH,
+    CMD_SETUP, CMD_WEB, CMD_RESET, CMD_WARP, CMD_SCREENSHOT, CMD_FREE_MOUSE,
+    CMD_INSERT, CMD_EJECT, CMD_NEW_DISK,
+} emu_cmd_t;
+
+typedef struct {
+    emu_cmd_t cmd;
+    const char *label;
+    char key;                   /* HOST_KEYS+key does it too; 0 none */
+} emu_menu_item_t;
+
+typedef struct {
+    const char *title;
+    const emu_menu_item_t *items;
+    int count;
+} emu_menu_t;
+
+/* menu.c: File, View and Command (the Disks menu after them is made from
+ * the drives: emu_drive_menu_label())
+ */
+extern const emu_menu_t emu_menus[];
+extern const int emu_menu_count;
+extern const emu_menu_item_t emu_drive_items[];         /* Insert..., Eject, New Blank Disk */
+extern const int emu_drive_item_count;
+/* "A: GAME.ST" ("A: empty"): a drive's line in the Disks menu */
+void emu_drive_menu_label(int drive, char *buf, size_t len);
+
+/* emu.c: the commands on the main thread; from any thread (the Mac's menu
+ * items) through its events
+ */
+void emu_command(emu_cmd_t cmd, int drive);
+void emu_command_async(emu_cmd_t cmd, int drive);
+bool emu_command_enabled(emu_cmd_t cmd, int drive);
+/* A command by its console name (scale2, smooth, insert, ...): CMD_NONE if none */
+emu_cmd_t emu_command_named(const char *name);
+/* A left click at window point (x, y) (the console's click) */
+void emu_window_click(int x, int y);
+bool emu_command_checked(emu_cmd_t cmd, int drive);
+int emu_drive_count(void);              /* 0: no drives (no Disks menu) */
+
+/* menu.c: the menu bar drawn at the window's top where the system has none
+ * (Linux; on macOS with SDLEMU_DRAWN_MENU=1, for testing it), on the main
+ * thread
+ */
+void menubar_init(SDL_Window *window, SDL_Renderer *renderer);
+bool menubar_on(void);
+int menubar_height(void);               /* render pixels; 0 when off */
+int menubar_points(void);               /* the same in window points */
+void menubar_draw(int ww);              /* the bar and an open menu, over what's drawn */
+bool menubar_event(const SDL_Event *e); /* mouse and keys, render coordinates: true when the bar's */
+bool menubar_dirty(void);
+bool menubar_open(void);                /* a menu is down */
+
+/* menu_mac.m: the Mac's menu bar (File, View, Command, Disks) */
+void menu_mac_install(void);
+
 /* ui.c: the setup screen (main thread) */
 void ui_init(SDL_Renderer *renderer);
 bool ui_is_open(void);
@@ -91,6 +154,14 @@ void ui_close_to_machine(void);         /* as Esc: back to a running machine */
 void emu_ui_click(int x, int y);
 void emu_ui_toggle(void);
 void ui_draw(int width, int height);
+/* The setup screen open at a drive's list of images (the Insert... command
+ * where there's no file dialog)
+ */
+void ui_open_drive(int drive);
+/* Text for the drawn menu bar at window pixels (x, y), px high; its width
+ * (drawn only when draw)
+ */
+float ui_bar_text(float x, float y, float px, Uint8 r, Uint8 g, Uint8 b, const char *s, bool draw);
 
 /* web.c: the boards' web page and API on <port> (0: none) */
 void emu_web_start(int port);

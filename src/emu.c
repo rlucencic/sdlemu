@@ -6,6 +6,7 @@
 #define _GNU_SOURCE
 #include <SDL3/SDL.h>
 #include <arpa/inet.h>
+#include <ctype.h>
 #include <errno.h>
 #include <getopt.h>
 #include <ifaddrs.h>
@@ -729,6 +730,33 @@ static uint32_t s_signature;
 static bool s_have_picture;
 static atomic_uint s_pictures;          /* drawn into the window */
 
+/* The View menu's scale (2026-12-17, the user's request): 1, 2, 4 or 8
+ * window points a pixel of the machine's picture, exact (square pixels,
+ * not the monitor's aspect), the window following the machine's modes; 0
+ * the window's own size (dragged, or never chosen), the picture fitted in
+ * the machine's aspect as before. Kept for each program (settings
+ * "window", "<program>_scale"), as Smooth Picture.
+ */
+static int s_scale;
+static bool s_smooth;                   /* filtered whatever the machine says */
+static char s_prog[64] = "sdlemu";
+static int s_asked_w, s_asked_h;        /* the size last set (points): another one is the user's */
+static int s_scaled_w, s_scaled_h;      /* the picture it was set for */
+static bool s_rescale;                  /* the window's size to set again (main thread) */
+static uint64_t s_resize_ours_until;    /* resizes before this are ours (or full screen's) */
+
+static void texture_scale_mode(const emu_screen_t *mode)
+{
+    if (s_texture == NULL) {
+        return;
+    }
+    bool sharp = !s_smooth && M->scale == EMU_SCALE_NEAREST && !mode->smooth;
+#if SDL_VERSION_ATLEAST(3, 4, 0)
+    if (!sharp || !SDL_SetTextureScaleMode(s_texture, SDL_SCALEMODE_PIXELART))
+#endif
+        SDL_SetTextureScaleMode(s_texture, sharp ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+}
+
 static void make_texture(const emu_screen_t *mode)
 {
     if (s_texture) {
@@ -740,12 +768,10 @@ static void make_texture(const emu_screen_t *mode)
         EMU_LOGE(TAG, "no texture: %s", SDL_GetError());
         return;
     }
-    bool sharp = M->scale == EMU_SCALE_NEAREST && !mode->smooth;
-#if SDL_VERSION_ATLEAST(3, 4, 0)
-    if (!sharp || !SDL_SetTextureScaleMode(s_texture, SDL_SCALEMODE_PIXELART))
-#endif
-        SDL_SetTextureScaleMode(s_texture, sharp ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+    texture_scale_mode(mode);
 }
+
+static int shown_width(int *sx);
 
 /* A new picture into the texture if the machine's changed; true if so */
 static bool update_picture(void)
@@ -772,6 +798,10 @@ static bool update_picture(void)
                 s_have_picture = false;
             }
             s_mode = mode;
+            int sx, sw = shown_width(&sx);
+            if (sw != s_scaled_w || mode.height != s_scaled_h) {
+                s_rescale = true;
+            }
             if ((!s_have_picture || sig != s_signature) && s_pixels && s_texture) {
                 pthread_mutex_lock(&s_pixels_lock);
                 for (int y = 0; y < mode.height; y++) {
@@ -789,18 +819,38 @@ static bool update_picture(void)
     return changed;
 }
 
-/* Where the picture goes in a window of ww x wh pixels: the machine's
- * aspect (view_width at 600 lines, or view_w x view_h), as large as fits
+/* The columns of the picture shown (src_x, src_w) */
+static int shown_width(int *sx)
+{
+    if (s_mode.src_w > 0 && s_mode.src_x + s_mode.src_w <= s_mode.width) {
+        *sx = s_mode.src_x;
+        return s_mode.src_w;
+    }
+    *sx = 0;
+    return s_mode.width;
+}
+
+/* Where the picture goes in ww x wh pixels: with a scale, its own pixels
+ * square, a whole number of window pixels each where it fits; else the
+ * machine's aspect (view_width at 600 lines, or view_w x view_h), as large
+ * as fits
  */
 static void picture_rect(int ww, int wh, SDL_FRect *src, SDL_FRect *dst)
 {
-    int sx = 0, sw = s_mode.width;
-    if (s_mode.src_w > 0 && s_mode.src_x + s_mode.src_w <= s_mode.width) {
-        sx = s_mode.src_x;
-        sw = s_mode.src_w;
-    }
+    int sx;
+    int sw = shown_width(&sx);
     double aspect = (s_mode.view_w > 0 && s_mode.view_h > 0) ? (double)s_mode.view_w / s_mode.view_h
                                                               : M->view_width / 600.0 * sw / s_mode.width;
+    if (s_scale > 0 && sw > 0 && s_mode.height > 0) {
+        aspect = (double)sw / s_mode.height;
+        int n = (int)fmin((double)ww / sw, (double)wh / s_mode.height);
+        if (n >= 1) {
+            double w = (double)sw * n, h = (double)s_mode.height * n;
+            *src = (SDL_FRect){ (float)sx, 0, (float)sw, (float)s_mode.height };
+            *dst = (SDL_FRect){ floorf((ww - (float)w) / 2), floorf((wh - (float)h) / 2), (float)w, (float)h };
+            return;
+        }
+    }
     double w = wh * aspect, h = wh;
     if (w > ww) {
         w = ww;
@@ -854,9 +904,12 @@ static void draw_contents(void)
     SDL_GetRenderOutputSize(s_renderer, &ww, &wh);
     SDL_SetRenderDrawColor(s_renderer, 0, 0, 0, 255);
     SDL_RenderClear(s_renderer);
+    int bar = menubar_height();         /* (the drawn menu bar's strip at the top) */
+    wh -= bar;
     if (s_have_picture && s_texture && s_started) {
         SDL_FRect src, dst;
         picture_rect(ww, wh, &src, &dst);
+        dst.y += bar;
         SDL_RenderTexture(s_renderer, s_texture, &src, &dst);
         s_pictures++;
     }
@@ -867,6 +920,7 @@ static void draw_contents(void)
     if (message[0] && !s_started) {
         draw_text(message, ww, wh);
     }
+    menubar_draw(ww);
 }
 
 static void draw(void)
@@ -874,6 +928,157 @@ static void draw(void)
     s_redraw = false;
     draw_contents();
     SDL_RenderPresent(s_renderer);
+}
+
+/* The setup screen below the drawn menu bar (all of the window without it) */
+static void draw_ui(void)
+{
+    int ww, wh, bar = menubar_height();
+    SDL_GetRenderOutputSize(s_renderer, &ww, &wh);
+    if (bar > 0) {
+        SDL_SetRenderDrawColor(s_renderer, 0, 0, 0, 255);
+        SDL_RenderClear(s_renderer);
+        SDL_Rect below = { 0, bar, ww, wh - bar };
+        SDL_SetRenderViewport(s_renderer, &below);
+    }
+    ui_draw(ww, wh - bar);
+    if (bar > 0) {
+        SDL_SetRenderViewport(s_renderer, NULL);
+        menubar_draw(ww);
+    }
+}
+
+/* The window's first size, and the setup screen's: view_width x 600 times
+ * -s (and the drawn menu bar), within the display
+ */
+static void default_size(SDL_DisplayID display, int *w, int *h)
+{
+    double aspect = M->view_width / 600.0;
+    *h = (int)lround(600 * opt.scale);
+    *w = (int)lround(*h * aspect);
+    SDL_Rect usable;
+    if (display && SDL_GetDisplayUsableBounds(display, &usable) && (*w > usable.w || *h > usable.h) &&
+        usable.w > 0 && usable.h > 0) {
+        double f = fmin((double)usable.w / *w, (double)usable.h / *h) * 0.95;
+        *w = (int)(*w * f);
+        *h = (int)(*h * f);
+    }
+    *h += menubar_points();
+}
+
+static bool window_free(void)
+{
+    return (SDL_GetWindowFlags(s_window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED)) == 0;
+}
+
+/* The window to w x h points (the scale's or the setup screen's): kept on
+ * the display, the resizes that follow taken as ours
+ */
+static void set_window_size(int w, int h)
+{
+    s_asked_w = w;
+    s_asked_h = h;
+    int cw, ch;
+    SDL_GetWindowSize(s_window, &cw, &ch);
+    if (cw == w && ch == h) {
+        return;
+    }
+    s_resize_ours_until = now_ns() + 1500000000ull;
+    SDL_SetWindowSize(s_window, w, h);
+    SDL_Rect usable;
+    int x, y, top = 0, left = 0, bottom = 0, right = 0;
+    SDL_DisplayID display = SDL_GetDisplayForWindow(s_window);
+    if (display && SDL_GetDisplayUsableBounds(display, &usable) && SDL_GetWindowPosition(s_window, &x, &y)) {
+        SDL_GetWindowBordersSize(s_window, &top, &left, &bottom, &right);
+        int nx = x, ny = y;
+        if (nx + w + right > usable.x + usable.w) {
+            nx = usable.x + usable.w - w - right;
+        }
+        if (ny + h + bottom > usable.y + usable.h) {
+            ny = usable.y + usable.h - h - bottom;
+        }
+        nx = nx < usable.x + left ? usable.x + left : nx;
+        ny = ny < usable.y + top ? usable.y + top : ny;
+        if (nx != x || ny != y) {
+            SDL_SetWindowPosition(s_window, nx, ny);
+        }
+    }
+}
+
+/* The window at the scale for the picture shown (main thread): its pixels
+ * times the scale in window points, plus the drawn bar; shrunk in its
+ * shape to what the display has room for
+ */
+static void apply_scale(void)
+{
+    int sx, sw = shown_width(&sx), sh = s_mode.height;
+    if (!s_have_picture || sw <= 0 || sh <= 0) {
+        return;
+    }
+    s_scaled_w = sw;
+    s_scaled_h = sh;
+    if (s_scale <= 0 || ui_is_open() || !window_free()) {
+        return;
+    }
+    int bar = menubar_points();
+    double w = (double)sw * s_scale, h = (double)sh * s_scale;
+    SDL_Rect usable;
+    SDL_DisplayID display = SDL_GetDisplayForWindow(s_window);
+    if (display && SDL_GetDisplayUsableBounds(display, &usable) && usable.w > 0 && usable.h > bar) {
+        int top = 0, left = 0, bottom = 0, right = 0;
+        SDL_GetWindowBordersSize(s_window, &top, &left, &bottom, &right);
+        double room_w = usable.w - left - right, room_h = usable.h - top - bottom - bar;
+        if (w > room_w || h > room_h) {
+            double f = fmin(room_w / w, room_h / h);
+            w *= f;
+            h *= f;
+        }
+    }
+    set_window_size((int)w, (int)h + bar);
+}
+
+static void save_window_settings(void)
+{
+    char key[96];
+    snprintf(key, sizeof(key), "%s_scale", s_prog);
+    emu_setting_set_int("window", key, s_scale);
+    snprintf(key, sizeof(key), "%s_smooth", s_prog);
+    emu_setting_set_int("window", key, s_smooth);
+}
+
+static void set_scale(int n)
+{
+    s_scale = n;
+    save_window_settings();
+    s_redraw = true;
+    if (n <= 0) {
+        return;
+    }
+    if (SDL_GetWindowFlags(s_window) & SDL_WINDOW_FULLSCREEN) {
+        SDL_SetWindowFullscreen(s_window, false);       /* (the scale once it's left) */
+    } else if (SDL_GetWindowFlags(s_window) & SDL_WINDOW_MAXIMIZED) {
+        SDL_RestoreWindow(s_window);
+    }
+    s_rescale = true;
+}
+
+/* The setup screen gets at least the window's first size (its 1024 x 600
+ * canvas unreadable in a 1x window of 320 x 200); the scale's again after it
+ */
+static void size_for_setup(void)
+{
+    if (s_scale <= 0 || !window_free()) {
+        return;
+    }
+    int dw, dh, cw, ch;
+    default_size(SDL_GetDisplayForWindow(s_window), &dw, &dh);
+    SDL_GetWindowSize(s_window, &cw, &ch);
+    if (cw < dw || ch < dh) {
+        set_window_size(cw > dw ? cw : dw, ch > dh ? ch : dh);
+    } else {
+        s_asked_w = cw;
+        s_asked_h = ch;
+    }
 }
 
 typedef struct {
@@ -952,10 +1157,8 @@ static pthread_cond_t s_wshot_cond = PTHREAD_COND_INITIALIZER;
 /* (the main thread) */
 static void window_shot(window_shot_t *w)
 {
-    int ww, wh;
-    SDL_GetRenderOutputSize(s_renderer, &ww, &wh);
     if (ui_is_open()) {
-        ui_draw(ww, wh);
+        draw_ui();
     } else {
         draw_contents();
     }
@@ -1226,12 +1429,218 @@ void emu_ui_toggle(void)
     SDL_PushEvent(&e);
 }
 
+/* ---- The window's commands (the menus', the host keys') ---- */
+
+int emu_drive_count(void)
+{
+    return M->disks && disks_ready() && disks_config() ? disks_config()->drives : 0;
+}
+
+static bool drive_ok(int drive)
+{
+    return drive >= 0 && drive < emu_drive_count();
+}
+
+/* A folder as a file: URL (spaces and the like escaped) */
+static void open_folder(const char *path)
+{
+    char url[2400] = "file://";
+    size_t n = strlen(url);
+    for (const unsigned char *p = (const unsigned char *)path; *p && n + 4 < sizeof(url); p++) {
+        if (*p <= ' ' || *p == '%' || *p == '#' || *p == '?' || *p >= 0x7F) {
+            n += (size_t)snprintf(url + n, sizeof(url) - n, "%%%02X", *p);
+        } else {
+            url[n++] = (char)*p;
+        }
+    }
+    url[n] = 0;
+    if (!SDL_OpenURL(url)) {
+        EMU_LOGW(TAG, "can't show %s: %s", path, SDL_GetError());
+    }
+}
+
+typedef struct {
+    int drive;
+    emu_cmd_t cmd;
+    const char *path;           /* CMD_INSERT's */
+} disk_op_t;
+
+/* (inside emu_paused()) */
+static void disk_op(void *arg)
+{
+    disk_op_t *op = arg;
+    char made[DISKS_NAME_LEN];
+    const char *drive_name = disks_config()->drive_names[op->drive];
+    if (op->cmd == CMD_EJECT) {
+        disks_eject(op->drive);
+    } else if (op->cmd == CMD_NEW_DISK) {
+        if (disks_create(op->drive, disks_default_size(op->drive), made, sizeof(made))) {
+            EMU_LOGI(TAG, "%s%s a new blank disk, %s", drive_name, emu_drive_colon(drive_name), made);
+        }
+    } else if (!disks_insert(op->drive, op->path)) {
+        EMU_LOGW(TAG, "%s didn't go into %s", op->path, drive_name);
+        emu_set_message("That image didn't go into the drive: see the log.");
+    }
+}
+
+/* The file dialog's answer (any thread): through the main thread's events */
+static void insert_chosen(void *userdata, const char *const *files, int filter)
+{
+    if (files != NULL && files[0] == NULL) {
+        return;                         /* cancelled */
+    }
+    if (files == NULL) {
+        EMU_LOGI(TAG, "no file dialog (%s): the setup screen's list", SDL_GetError());
+    }
+    SDL_Event e = { .type = s_ui_event };
+    e.user.code = 6;
+    e.user.data1 = files ? strdup(files[0]) : NULL;
+    e.user.data2 = userdata;
+    SDL_PushEvent(&e);
+}
+
+static void insert_dialog(int drive)
+{
+    grab(false);
+    char folder[DISKS_NAME_LEN];
+    snprintf(folder, sizeof(folder), disks_cart_drive(drive) ? "%s/roms/" : "%s/", disks_folder());
+    SDL_ShowOpenFileDialog(insert_chosen, (void *)(intptr_t)drive, s_window, NULL, 0, folder, false);
+}
+
+bool emu_command_enabled(emu_cmd_t cmd, int drive)
+{
+    switch (cmd) {
+    case CMD_RESET:
+    case CMD_SCREENSHOT:
+    case CMD_WARP:
+        return s_started;
+    case CMD_FREE_MOUSE:
+        return s_grabbed;
+    case CMD_WEB:
+        return opt.web_port > 0;
+    case CMD_INSERT:
+        return drive_ok(drive);
+    case CMD_EJECT:
+        return drive_ok(drive) && disks_name(drive) != NULL;
+    case CMD_NEW_DISK: {
+        const disks_config_t *d = disks_config();
+        return drive_ok(drive) && d->create && (d->takes_blank == NULL || d->takes_blank(drive));
+    }
+    case CMD_NONE:
+        return false;
+    default:
+        return true;
+    }
+}
+
+bool emu_command_checked(emu_cmd_t cmd, int drive)
+{
+    switch (cmd) {
+    case CMD_SCALE_1: return s_scale == 1;
+    case CMD_SCALE_2: return s_scale == 2;
+    case CMD_SCALE_4: return s_scale == 4;
+    case CMD_SCALE_8: return s_scale == 8;
+    case CMD_FULLSCREEN: return s_window && (SDL_GetWindowFlags(s_window) & SDL_WINDOW_FULLSCREEN) != 0;
+    case CMD_SMOOTH: return s_smooth;
+    case CMD_SETUP: return ui_is_open();
+    case CMD_WARP: return s_warp;
+    default: return false;
+    }
+}
+
+/* (main thread) */
+void emu_command(emu_cmd_t cmd, int drive)
+{
+    char made[1200];
+    if (!emu_command_enabled(cmd, drive)) {
+        return;
+    }
+    switch (cmd) {
+    case CMD_OPEN_FOLDER:
+        open_folder(M->disks && disks_ready() ? disks_folder() : s_data_dir);
+        break;
+    case CMD_EXIT:
+        emu_quit();
+        break;
+    case CMD_SCALE_1: set_scale(1); break;
+    case CMD_SCALE_2: set_scale(2); break;
+    case CMD_SCALE_4: set_scale(4); break;
+    case CMD_SCALE_8: set_scale(8); break;
+    case CMD_FULLSCREEN:
+        emu_toggle_fullscreen();
+        break;
+    case CMD_SMOOTH:
+        s_smooth = !s_smooth;
+        save_window_settings();
+        texture_scale_mode(&s_mode);
+        s_redraw = true;
+        break;
+    case CMD_SETUP:
+        ui_toggle();
+        break;
+    case CMD_WEB: {
+        char url[64];
+        snprintf(url, sizeof(url), "http://localhost:%d/", opt.web_port);
+        if (!SDL_OpenURL(url)) {
+            EMU_LOGW(TAG, "can't open %s: %s", url, SDL_GetError());
+        }
+        break;
+    }
+    case CMD_RESET:
+        emu_request_reset();
+        break;
+    case CMD_WARP:
+        emu_set_warp(!s_warp);
+        break;
+    case CMD_SCREENSHOT:
+        if (emu_screenshot(NULL, made, sizeof(made))) {
+            EMU_LOGI(TAG, "screenshot %s", made);
+        }
+        break;
+    case CMD_FREE_MOUSE:
+        grab(false);
+        break;
+    case CMD_INSERT:
+        insert_dialog(drive);
+        break;
+    case CMD_EJECT:
+    case CMD_NEW_DISK: {
+        disk_op_t op = { drive, cmd, NULL };
+        emu_paused(disk_op, &op);
+        ui_touch();
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+/* A left click at window point (x, y), through the main thread's events
+ * as the mouse's would come (the console's click: the drawn menu bar)
+ */
+void emu_window_click(int x, int y)
+{
+    SDL_Event e = { .type = s_ui_event };
+    e.user.code = 7;
+    e.user.data1 = (void *)(intptr_t)x;
+    e.user.data2 = (void *)(intptr_t)y;
+    SDL_PushEvent(&e);
+}
+
+void emu_command_async(emu_cmd_t cmd, int drive)
+{
+    SDL_Event e = { .type = s_ui_event };
+    e.user.code = 5;
+    e.user.data1 = (void *)(intptr_t)cmd;
+    e.user.data2 = (void *)(intptr_t)drive;
+    SDL_PushEvent(&e);
+}
+
 /* HOST_KEYS+<key> (Ctrl+Alt, Ctrl+Cmd on macOS): the window's own keys, not
- * the machine's
+ * the machine's (the menus' items with keys too)
  */
 static bool host_key(SDL_Scancode sc)
 {
-    char made[1200];
     switch (sc) {
     case SDL_SCANCODE_F:
     case SDL_SCANCODE_RETURN:
@@ -1247,9 +1656,7 @@ static bool host_key(SDL_Scancode sc)
         emu_set_warp(!s_warp);
         return true;
     case SDL_SCANCODE_S:
-        if (emu_screenshot(NULL, made, sizeof(made))) {
-            EMU_LOGI(TAG, "screenshot %s", made);
-        }
+        emu_command(CMD_SCREENSHOT, 0);
         return true;
     case SDL_SCANCODE_R:
         emu_request_reset();
@@ -1257,6 +1664,10 @@ static bool host_key(SDL_Scancode sc)
     case SDL_SCANCODE_Q:
         emu_quit();
         return true;
+    case SDL_SCANCODE_1: set_scale(1); return true;
+    case SDL_SCANCODE_2: set_scale(2); return true;
+    case SDL_SCANCODE_4: set_scale(4); return true;
+    case SDL_SCANCODE_8: set_scale(8); return true;
     default:
         return false;
     }
@@ -2025,8 +2436,9 @@ static void usage(const char *prog, FILE *f)
             "  -h, --help\n\n"
             "Keys: " HOST_KEYS "+M the setup screen, " HOST_KEYS "+F full screen, " HOST_KEYS "+G frees\n"
             "the mouse (a click in the window gives it to the machine), " HOST_KEYS "+W warp\n"
-            "speed, " HOST_KEYS "+S screenshot, " HOST_KEYS "+R reset, " HOST_QUIT " quit. Images can\n"
-            "be dropped on the window.\n",
+            "speed, " HOST_KEYS "+S screenshot, " HOST_KEYS "+R reset, " HOST_KEYS "+1, 2, 4 or 8 the\n"
+            "picture's scale, " HOST_QUIT " quit; the menus (File, View, Command, Disks) have them\n"
+            "too. Images can be dropped on the window.\n",
             prog, M->name, prog, M->choice_count ? M->choices[0].label : "Model",
             M->choice_count ? M->choices[0].names[0] : "1");
     if (M->choice_count) {
@@ -2212,16 +2624,8 @@ static bool open_software_window(int w, int h, SDL_WindowFlags flags)
 
 static bool open_window(void)
 {
-    double aspect = M->view_width / 600.0;
-    int h = (int)lround(600 * opt.scale), w = (int)lround(h * aspect);
-    SDL_DisplayID display = SDL_GetPrimaryDisplay();
-    SDL_Rect usable;
-    if (display && SDL_GetDisplayUsableBounds(display, &usable) && (w > usable.w || h > usable.h) &&
-        usable.w > 0 && usable.h > 0) {
-        double f = fmin((double)usable.w / w, (double)usable.h / h) * 0.95;
-        w = (int)(w * f);
-        h = (int)(h * f);
-    }
+    int w, h;
+    default_size(SDL_GetPrimaryDisplay(), &w, &h);
     SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (opt.fullscreen) {
         flags |= SDL_WINDOW_FULLSCREEN;
@@ -2254,10 +2658,84 @@ static void handle_event(SDL_Event *e)
         } else if (e->user.code == 4) {
             vpad_apply(e->user.data1);
             free(e->user.data1);
+        } else if (e->user.code == 7) {
+            float x = (float)(intptr_t)e->user.data1, y = (float)(intptr_t)e->user.data2;
+            SDL_WindowID id = SDL_GetWindowID(s_window);
+            SDL_Event m = { .type = SDL_EVENT_MOUSE_MOTION };
+            m.motion.windowID = id;
+            m.motion.x = x;
+            m.motion.y = y;
+            handle_event(&m);
+            SDL_Event b = { .type = SDL_EVENT_MOUSE_BUTTON_DOWN };
+            b.button.windowID = id;
+            b.button.button = SDL_BUTTON_LEFT;
+            b.button.down = true;
+            b.button.clicks = 1;
+            b.button.x = x;
+            b.button.y = y;
+            handle_event(&b);
+            b.type = SDL_EVENT_MOUSE_BUTTON_UP;
+            b.button.down = false;
+            handle_event(&b);
+        } else if (e->user.code == 5) {
+            emu_command((emu_cmd_t)(intptr_t)e->user.data1, (int)(intptr_t)e->user.data2);
+        } else if (e->user.code == 6) {
+            /* Insert...'s file, or no dialog: the setup screen's list */
+            int drive = (int)(intptr_t)e->user.data2;
+            if (e->user.data1 == NULL) {
+                if (drive_ok(drive)) {
+                    release_all();
+                    ui_open_drive(drive);
+                }
+            } else {
+                if (drive_ok(drive)) {
+                    disk_op_t op = { drive, CMD_INSERT, e->user.data1 };
+                    emu_paused(disk_op, &op);
+                    ui_touch();
+                }
+                free(e->user.data1);
+            }
         } else {
             ui_toggle();
         }
         return;
+    }
+    /* The drawn menu bar first, while the mouse is the window's */
+    if (menubar_on() && !s_grabbed) {
+        bool for_bar = false;
+        switch (e->type) {
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+        case SDL_EVENT_MOUSE_MOTION:
+        case SDL_EVENT_MOUSE_WHEEL: {
+            SDL_Event c = *e;
+            SDL_ConvertEventToRenderCoordinates(s_renderer, &c);
+            for_bar = menubar_event(&c);
+            if (!for_bar && ui) {
+                /* the setup screen's coordinates below the bar */
+                float bar = (float)menubar_height();
+                if (c.type == SDL_EVENT_MOUSE_MOTION) {
+                    c.motion.y -= bar;
+                } else if (c.type != SDL_EVENT_MOUSE_WHEEL) {
+                    c.button.y -= bar;
+                }
+                ui_event(&c);
+                return;
+            }
+            break;
+        }
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP:
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+            for_bar = menubar_event(e);
+            break;
+        default:
+            break;
+        }
+        if (for_bar) {
+            return;
+        }
     }
     switch (e->type) {
     case SDL_EVENT_QUIT:
@@ -2303,11 +2781,29 @@ static void handle_event(SDL_Event *e)
     case SDL_EVENT_GAMEPAD_BUTTON_UP:
         pad_changed(e->gbutton.which);
         break;
-    case SDL_EVENT_WINDOW_EXPOSED:
     case SDL_EVENT_WINDOW_RESIZED:
-    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+        /* dragged (not ours, full screen's or the setup screen's): the
+         * window's own size from now on, the scale off
+         */
+        if (s_scale > 0 && !ui && window_free() && now_ns() > s_resize_ours_until &&
+            (abs(e->window.data1 - s_asked_w) > 2 || abs(e->window.data2 - s_asked_h) > 2)) {
+            EMU_LOGI(TAG, "the window's own size: the scale off");
+            set_scale(0);
+        }
+        s_redraw = true;
+        ui_touch();
+        break;
     case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
     case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+    case SDL_EVENT_WINDOW_MAXIMIZED:
+    case SDL_EVENT_WINDOW_RESTORED:
+        s_resize_ours_until = now_ns() + 1500000000ull;
+        s_rescale = true;
+        s_redraw = true;
+        ui_touch();
+        break;
+    case SDL_EVENT_WINDOW_EXPOSED:
+    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         s_redraw = true;
         ui_touch();
         break;
@@ -2343,15 +2839,14 @@ static void main_loop(void)
              * drives, a message)
              */
             uint64_t now = now_ns();
-            if (!ui_was_open || ui_dirty() || now - ui_drawn > 500000000ull) {
-                int ww, wh;
-                SDL_GetRenderOutputSize(s_renderer, &ww, &wh);
-                ui_draw(ww, wh);
+            if (!ui_was_open || ui_dirty() || menubar_dirty() || now - ui_drawn > 500000000ull) {
+                draw_ui();
                 SDL_RenderPresent(s_renderer);
                 ui_drawn = now;
             }
             if (!ui_was_open) {
                 ui_was_open = true;
+                size_for_setup();
                 update_title();
                 pads_send();
             }
@@ -2360,6 +2855,7 @@ static void main_loop(void)
         if (ui_was_open) {
             ui_was_open = false;
             s_redraw = true;
+            s_rescale = true;
             update_title();
             pads_send();
         }
@@ -2369,7 +2865,11 @@ static void main_loop(void)
             presented = frames;
             changed = update_picture();
         }
-        if (changed || s_redraw) {
+        if (s_rescale) {
+            s_rescale = false;
+            apply_scale();
+        }
+        if (changed || s_redraw || menubar_dirty()) {
             draw();
         }
         if (s_stats_seq != title_seq) {
@@ -2424,10 +2924,34 @@ int emu_main(const emu_machine_t *machine, int argc, char **argv)
     }
     s_frame_event = SDL_RegisterEvents(2);
     s_ui_event = s_frame_event + 1;
+    /* The View menu's scale and smoothing, this program's */
+    const char *base = strrchr(argv[0], '/') ? strrchr(argv[0], '/') + 1 : argv[0];
+    size_t n = 0;
+    for (; base[n] && n + 1 < sizeof(s_prog); n++) {
+        s_prog[n] = isalnum((unsigned char)base[n]) ? base[n] : '_';
+    }
+    s_prog[n] = 0;
+    char key[96];
+    int32_t v;
+    snprintf(key, sizeof(key), "%s_scale", s_prog);
+    if (emu_setting_get_int("window", key, &v) && (v == 1 || v == 2 || v == 4 || v == 8)) {
+        s_scale = v;
+    }
+    snprintf(key, sizeof(key), "%s_smooth", s_prog);
+    if (emu_setting_get_int("window", key, &v)) {
+        s_smooth = v != 0;
+    }
+    menubar_init(NULL, NULL);           /* (whether there's a drawn bar: the window's height) */
     if (!open_window()) {
         SDL_Quit();
         return 1;
     }
+    menubar_init(s_window, s_renderer);
+#ifdef __APPLE__
+    if (strcmp(SDL_GetCurrentVideoDriver(), "cocoa") == 0) {
+        menu_mac_install();
+    }
+#endif
     audio_open();
     /* Gamepads: their events while the window has the focus; headless
      * (SDL's offscreen video, no focus) always

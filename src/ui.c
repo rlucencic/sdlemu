@@ -150,6 +150,60 @@ static void text(font_t f, float x, float y, rgb_t c, const char *s)
     SDL_SetRenderScale(ui.renderer, 1, 1);
 }
 
+/* The drawn menu bar's text (menu.c): window pixels, a font of its own */
+#ifdef SDLEMU_TTF
+static TTF_Font *s_bar_font;
+static float s_bar_px;
+#endif
+
+float ui_bar_text(float x, float y, float px, Uint8 r, Uint8 g, Uint8 b, const char *s, bool draw)
+{
+    if (s == NULL || s[0] == 0 || ui.renderer == NULL) {
+        return 0;
+    }
+#ifdef SDLEMU_TTF
+    if (s_bar_font == NULL || s_bar_px != px) {
+        s_bar_px = px;
+        if (s_bar_font) {
+            TTF_SetFontSize(s_bar_font, px * 0.85f);
+        }
+        for (const char *const *p = font_files; *p && !s_bar_font; p++) {
+            s_bar_font = TTF_OpenFont(*p, px * 0.85f);
+        }
+    }
+    if (s_bar_font) {
+        if (!draw) {
+            int w = 0, h = 0;
+            TTF_GetStringSize(s_bar_font, s, 0, &w, &h);
+            return (float)w;
+        }
+        SDL_Surface *surface = TTF_RenderText_Blended(s_bar_font, s, 0, (SDL_Color){ r, g, b, 255 });
+        float w = 0;
+        if (surface) {
+            SDL_Texture *t = SDL_CreateTextureFromSurface(ui.renderer, surface);
+            if (t) {
+                SDL_FRect dst = { SDL_roundf(x), SDL_roundf(y + (px - surface->h) / 2), (float)surface->w,
+                                  (float)surface->h };
+                SDL_RenderTexture(ui.renderer, t, NULL, &dst);
+                SDL_DestroyTexture(t);
+            }
+            w = (float)surface->w;
+            SDL_DestroySurface(surface);
+        }
+        return w;
+    }
+#endif
+    /* SDL's 8 x 8 font: a character px * 0.75 wide */
+    float scale = px * 0.75f / 8;
+    if (draw) {
+        SDL_SetRenderScale(ui.renderer, scale, scale);
+        SDL_SetRenderDrawColor(ui.renderer, r, g, b, 255);
+        SDL_RenderDebugText(ui.renderer, x / scale, (y + (px - 8 * scale) / 2) / scale, s);
+        SDL_SetRenderScale(ui.renderer, 1, 1);
+    }
+    return strlen(s) * 8 * scale;
+}
+
 /* As much of s as fits in w (with "..." at its end) */
 static void fit(font_t f, const char *s, float w, char *out, size_t len)
 {
@@ -485,6 +539,19 @@ void ui_open(void)
     ui.open = true;
     ui.page = PAGE_MAIN;
     ui.reset = false;
+    ui.dirty = true;
+}
+
+void ui_open_drive(int drive)
+{
+    const disks_config_t *d = disks_config();
+    if (d == NULL || drive < 0 || drive >= d->drives) {
+        return;
+    }
+    ui_open();
+    ui.drive = drive;
+    load_images(drive);
+    ui.page = PAGE_IMAGES;
     ui.dirty = true;
 }
 

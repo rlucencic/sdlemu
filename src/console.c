@@ -70,6 +70,10 @@ static const char *const s_help =
     "v [0-100|m]        volume, or mute / unmute\n"
     "setup              the setup screen open, or back to the machine\n"
     "t <x> <y>          a click on the setup screen (laid out 1024 x 600)\n"
+    "click <x> <y>      a left click at the window's point (x, y): the drawn menu bar\n"
+    "menu <cmd> [drive] a menu's command: folder exit scale1 scale2 scale4 scale8\n"
+    "                   fullscreen smooth setup web reset warp screenshot freemouse,\n"
+    "                   insert eject newdisk (with a drive's number)\n"
     "warp [on|off]      as fast as it goes, no sound (" HOST_KEYS "+W), or real speed\n"
     "u [seconds]        until the machine has typed what T gave it (at most 60 s)\n"
     "pad <n> [buttons]  the console's gamepad n (plugged in as the next free pad):\n"
@@ -208,6 +212,24 @@ static void run_command(char *line)
         if (!emu_pad_command(line + 3)) {
             emu_console_printf("pad <0-%d> [a b x y start back up down left right lx=<-1..1> ly=<-1..1> | off]\n",
                                EMU_PADS - 1);
+        }
+    } else if (strncmp(line, "click ", 6) == 0) {
+        int x, y;
+        if (sscanf(line + 6, "%d %d", &x, &y) == 2) {
+            emu_window_click(x, y);
+        } else {
+            emu_console_printf("click <x> <y>: window points\n");
+        }
+    } else if (strncmp(line, "menu", 4) == 0 && (line[4] == 0 || line[4] == ' ')) {
+        char name[32] = "";
+        int drive = 0;
+        sscanf(line + 4, "%31s %d", name, &drive);
+        emu_cmd_t cmd = emu_command_named(name);
+        if (cmd == CMD_NONE) {
+            emu_console_printf("menu <cmd> [drive]: folder exit scale1 scale2 scale4 scale8 fullscreen smooth "
+                               "setup web reset warp screenshot freemouse insert eject newdisk\n");
+        } else {
+            emu_command_async(cmd, drive);
         }
     } else if (line[0] == 't' && line[1] == ' ') {
         int x, y;

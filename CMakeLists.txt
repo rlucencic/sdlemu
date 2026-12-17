@@ -38,6 +38,7 @@ add_custom_command(
 # cores call into it
 add_library(sdlemu STATIC
     src/emu.c
+    src/menu.c
     src/ui.c
     src/web.c
     src/console.c
@@ -59,6 +60,13 @@ else()
     message(STATUS "No SDL3_ttf (libsdl3-ttf-dev): the setup screen in SDL's 8 x 8 font")
 endif()
 target_compile_options(sdlemu PRIVATE -Wall -Wextra -Wno-unused-parameter)
+# The Mac's menu bar (menu_mac.m: Cocoa); elsewhere menu.c draws one
+if(APPLE)
+    enable_language(OBJC)
+    target_sources(sdlemu PRIVATE src/menu_mac.m)
+    set_source_files_properties(src/menu_mac.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(sdlemu PUBLIC "-framework Cocoa")
+endif()
 
 # Optimised with debug information unless asked otherwise (gdb on the Pi,
 # or gdb-multiarch through gdbserver)
