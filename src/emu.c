@@ -1040,8 +1040,9 @@ static bool s_grabbed;
 static uint8_t s_buttons;
 static float s_mouse_x, s_mouse_y;
 /* Without SDL's relative mode (XQuartz: pi.sh turns XInput2 off, SDL's
- * read axes the server never sends): the pointer hidden, held in the
- * window and put back in its middle, the motion from where it went.
+ * read axes the server never sends; macOS: see RELATIVE_MODE): the
+ * pointer hidden, held in the window and put back in its middle, the
+ * motion from where it went.
  * Hidden by a cursor of one pixel at 1/255 opacity, not SDL_HideCursor():
  * MobaXterm's X server shows its arrow for a blank cursor (SDL's, XFixes's
  * too), beside the machine's own pointer; this one it takes, and draws
@@ -1096,14 +1097,27 @@ static void centre_pointer(float from_x, float from_y)
     s_warp_ns = now_ns();
 }
 
+/* SDL's relative mode on macOS (SDL 3.4.22, macOS 27.3, a Magic Mouse)
+ * sent the first motion and then none while the mouse moved: 1 event in
+ * 8 s, against 825 by warps (the machines' pointers stood still). macOS
+ * grabs by warps always
+ */
+#ifdef __APPLE__
+#define RELATIVE_MODE 0
+#else
+#define RELATIVE_MODE 1
+#endif
+
 static void grab(bool on)
 {
     if (on == s_grabbed || (on && M->hid_mouse == NULL)) {
         return;
     }
     s_grabbed = on;
-    if (on && !SDL_SetWindowRelativeMouseMode(s_window, true)) {
-        EMU_LOGI(TAG, "no relative mouse mode (%s): by warps", SDL_GetError());
+    if (on && (!RELATIVE_MODE || !SDL_SetWindowRelativeMouseMode(s_window, true))) {
+        if (RELATIVE_MODE) {
+            EMU_LOGI(TAG, "no relative mouse mode (%s): by warps", SDL_GetError());
+        }
         s_warping = true;
         hide_pointer();
         SDL_SetWindowMouseGrab(s_window, true);

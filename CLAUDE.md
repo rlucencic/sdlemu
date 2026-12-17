@@ -267,6 +267,16 @@ without it `smoke.py` runs the projects' `build/` programs, which
   it's the active application, and over ssh motion from before a warp
   arrives after the warp's own: motion still nearer where the pointer was
   is skipped, and the warp tried again after 200 ms.
+- **SDL's relative mouse on macOS didn't move either** (2026-12-17, SDL
+  3.4.22, macOS 27.3, a Magic Mouse): sdltt's Falcon pointer stood still
+  while the console's `m` moved it. A bare SDL program counted 1 motion
+  event in 8 s of moving in relative mode (its NSEvent deltas, mouse id
+  1), then 825 in 8 s grabbing by warps. SDL's Cocoa code looks right
+  (`Cocoa_HandleMouseEvent()`: `deltaX`, events outside the content rect
+  dropped), so macOS stops sending them or puts them outside the window
+  once the cursor is detached; not found among SDL's issues. macOS grabs
+  by warps always now (`RELATIVE_MODE` in emu.c; every machine with a
+  mouse had it), the Mac's pointer hidden as there.
 - **MobaXterm shows its arrow for a blank cursor**: forwarded to Windows,
   the grabbed mouse showed two pointers, the machine's and MobaXterm's.
   Its X server ("Moba/X") draws its arrow for a fully blank cursor
