@@ -22,20 +22,16 @@
  * request each (Connection: close). Uploads go to <name>.tmp first.
  */
 #define _GNU_SOURCE
-#include <arpa/inet.h>
 #include <errno.h>
-#include <netinet/in.h>
-#include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/socket.h>
 #include <sys/stat.h>
-#include <sys/statvfs.h>
-#include <unistd.h>
 #include "emu/disks.h"
+#include "emu/host.h"
+#include "emu/net.h"
 #include "emu/emu.h"
 #include "emu/json.h"
 #include "emu/log.h"
@@ -50,7 +46,7 @@ extern const size_t sdlemu_index_html_size;
 #define CHUNK       65536
 
 typedef struct {
-    int fd;
+    emu_socket_t fd;
     char method[8];
     char path[2048];            /* decoded later, per route */
     char query[512];
@@ -61,21 +57,9 @@ typedef struct {
 
 /* ---- Answers ---- */
 
-static bool send_all(int fd, const void *p, size_t n)
+static bool send_all(emu_socket_t fd, const void *p, size_t n)
 {
-    const char *s = p;
-    while (n > 0) {
-        ssize_t w = send(fd, s, n, MSG_NOSIGNAL);
-        if (w <= 0) {
-            if (w < 0 && errno == EINTR) {
-                continue;
-            }
-            return false;
-        }
-        s += w;
-        n -= w;
-    }
-    return true;
+    return emu_net_send_all(fd, p, n);
 }
 
 static void respond(req_t *r, const char *status, const char *type, const void *body, size_t len,
@@ -132,11 +116,8 @@ static bool body(req_t *r, char *buf, size_t len)
     size_t got = r->body_have < len ? r->body_have : len;
     memcpy(buf, r->body, got);
     while (got < len) {
-        ssize_t n = recv(r->fd, buf + got, len - got, 0);
+        int n = emu_net_recv(r->fd, buf + got, len - got);
         if (n <= 0) {
-            if (n < 0 && errno == EINTR) {
-                continue;
-            }
             return false;
         }
         got += n;
@@ -149,11 +130,8 @@ static bool read_request(req_t *r, char *buf)
     size_t have = 0;
     char *end = NULL;
     while (end == NULL && have < HEADER_MAX - 1) {
-        ssize_t n = recv(r->fd, buf + have, HEADER_MAX - 1 - have, 0);
+        int n = emu_net_recv(r->fd, buf + have, HEADER_MAX - 1 - have);
         if (n <= 0) {
-            if (n < 0 && errno == EINTR) {
-                continue;
-            }
             return false;
         }
         have += n;
@@ -190,13 +168,13 @@ static bool read_request(req_t *r, char *buf)
 static void info_get(req_t *r)
 {
     static char buf[8192];
-    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-    pthread_mutex_lock(&lock);
+    static emu_mutex_t lock = EMU_MUTEX_INIT;
+    emu_mutex_lock(&lock);
     emu_json_t j;
     emu_json_begin(&j, buf, sizeof(buf));
     const emu_machine_t *m = emu_machine();
     char hostname[96] = "";
-    gethostname(hostname, sizeof(hostname) - 1);
+    sys_hostname(hostname, sizeof(hostname));
     emu_json_str(&j, "name", m->name);
     emu_json_str(&j, "short_name", m->short_name);
     emu_json_str(&j, "hostname", hostname);
@@ -256,17 +234,17 @@ static void info_get(req_t *r)
     emu_json_end_object(&j);
     emu_json_end_object(&j);
     json(r, &j);
-    pthread_mutex_unlock(&lock);
+    emu_mutex_unlock(&lock);
 }
 
 static void list_get(req_t *r)
 {
     char **names = NULL;
     int n = emu_machine()->disks ? disks_list(&names) : 0;
-    struct statvfs vfs;
+    uint64_t total = 0, avail = 0;
     unsigned long long free_bytes = 0;
-    if (emu_machine()->disks && disks_ready() && statvfs(disks_folder(), &vfs) == 0) {
-        free_bytes = (unsigned long long)vfs.f_bavail * vfs.f_frsize;
+    if (emu_machine()->disks && disks_ready() && emu_disk_space(disks_folder(), &total, &avail)) {
+        free_bytes = avail;
     }
     size_t size = 256 + (size_t)n * (DISKS_NAME_LEN + 128);
     char *buf = malloc(size);
@@ -490,18 +468,15 @@ static void disk_put(req_t *r)
     bool ok = buf != NULL && fwrite(r->body, 1, first, f) == first;
     left -= first;
     while (ok && left > 0) {
-        ssize_t n = recv(r->fd, buf, left < CHUNK ? left : CHUNK, 0);
-        if (n < 0 && errno == EINTR) {
-            continue;
-        }
-        ok = n > 0 && fwrite(buf, 1, n, f) == (size_t)n;
+        int n = emu_net_recv(r->fd, buf, left < CHUNK ? (size_t)left : CHUNK);
+        ok = n > 0 && fwrite(buf, 1, (size_t)n, f) == (size_t)n;
         left -= n > 0 ? n : 0;
     }
     free(buf);
     ok = fclose(f) == 0 && ok;
     if (ok) {
         disks_removed(name);
-        ok = rename(tmp, path) == 0;
+        ok = emu_rename(tmp, path);
     }
     if (!ok) {
         remove(tmp);
@@ -615,48 +590,41 @@ static void route(req_t *r)
     }
 }
 
-static void *client_thread(void *arg)
+static int client_thread(void *arg)
 {
     req_t *r = arg;
     char *buf = malloc(HEADER_MAX);
-    struct timeval tv = { 30, 0 };
-    setsockopt(r->fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    emu_net_recv_timeout(r->fd, 30);
     if (buf && read_request(r, buf)) {
         route(r);
     }
     free(buf);
-    shutdown(r->fd, SHUT_WR);
-    close(r->fd);
+    emu_net_shutdown_send(r->fd);
+    emu_net_close(r->fd);
     free(r);
-    return NULL;
+    return 0;
 }
 
-static void *listen_thread(void *arg)
+static int listen_thread(void *arg)
 {
-    int listener = (int)(intptr_t)arg;
+    emu_socket_t listener = (emu_socket_t)(intptr_t)arg;
     for (;;) {
-        int fd = accept(listener, NULL, NULL);
-        if (fd < 0) {
-            if (errno == EINTR || errno == ECONNABORTED) {
-                continue;
-            }
+        emu_socket_t fd = emu_net_accept(listener);
+        if (fd == EMU_NO_SOCKET) {
             break;
         }
         req_t *r = calloc(1, sizeof(req_t));
-        pthread_t t;
         if (r == NULL) {
-            close(fd);
+            emu_net_close(fd);
             continue;
         }
         r->fd = fd;
-        if (pthread_create(&t, NULL, client_thread, r) == 0) {
-            pthread_detach(t);
-        } else {
-            close(fd);
+        if (!emu_thread_start("web client", client_thread, r)) {
+            emu_net_close(fd);
             free(r);
         }
     }
-    return NULL;
+    return 0;
 }
 
 void emu_web_start(int port)
@@ -664,36 +632,14 @@ void emu_web_start(int port)
     if (port <= 0) {
         return;
     }
-    int listener = socket(AF_INET6, SOCK_STREAM, 0);
-    bool v6 = listener >= 0;
-    if (!v6) {
-        listener = socket(AF_INET, SOCK_STREAM, 0);
-    }
-    int one = 1, zero = 0;
-    setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-    int bound;
-    if (v6) {
-        setsockopt(listener, IPPROTO_IPV6, IPV6_V6ONLY, &zero, sizeof(zero));      /* IPv4 too */
-        struct sockaddr_in6 addr = { .sin6_family = AF_INET6, .sin6_port = htons((uint16_t)port),
-                                     .sin6_addr = in6addr_any };
-        bound = bind(listener, (struct sockaddr *)&addr, sizeof(addr));
-    } else {
-        struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = htons((uint16_t)port),
-                                    .sin_addr.s_addr = htonl(INADDR_ANY) };
-        bound = bind(listener, (struct sockaddr *)&addr, sizeof(addr));
-    }
-    if (listener < 0 || bound < 0 || listen(listener, 16) < 0) {
-        EMU_LOGW(TAG, "no web page on port %d: %s", port, strerror(errno));
-        if (listener >= 0) {
-            close(listener);
-        }
+    emu_socket_t listener = emu_net_listen(true, port, 16);
+    if (listener == EMU_NO_SOCKET) {
+        EMU_LOGW(TAG, "no web page on port %d: %s", port, emu_net_error());
         return;
     }
-    pthread_t t;
-    if (pthread_create(&t, NULL, listen_thread, (void *)(intptr_t)listener) == 0) {
-        pthread_detach(t);
+    if (emu_thread_start("web", listen_thread, (void *)(intptr_t)listener)) {
         char hostname[96] = "";
-        gethostname(hostname, sizeof(hostname) - 1);
+        sys_hostname(hostname, sizeof(hostname));
         EMU_LOGI(TAG, "web page on http://%s.local:%d/", hostname, port);
     }
 }

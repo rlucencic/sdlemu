@@ -14,7 +14,7 @@
 # .github/workflows/build.yml runs it on Linux x86-64 and macOS arm64.
 # (bash 3.2 and no GNU tools: macOS's)
 set -u
-MACHINES="zx cpc cbm coco gs msx xl ste pc mac mac2 mac3 arc ami ql electron oric coupe pcw sun sgi"
+MACHINES="zx cpc cbm coco gs msx xl ste pc mac mac2 mac3 arc ami ql electron oric coupe pcw sun sgi tt"
 here=$(cd "$(dirname "$0")/.." && pwd)
 root=$(dirname "$here")
 out=${TMPDIR:-/tmp}/sdlemu-ci
@@ -40,7 +40,14 @@ out=$(cd "$out" && pwd)
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 
 repos="sdlemu esp32emu"
-for m in $list; do repos="$repos esp32$m sdl$m"; done
+for m in $list; do
+    case $m in
+    tt) sibling=esp32ste ;;             # (the TT and the Falcon are esp32ste's core, ST_TT)
+    *) sibling=esp32$m ;;
+    esac
+    case " $repos " in *" $sibling "*) ;; *) repos="$repos $sibling" ;; esac
+    repos="$repos sdl$m"
+done
 for r in $repos; do
     [ -d "$root/$r" ] && continue
     if [ $clone = 0 ]; then

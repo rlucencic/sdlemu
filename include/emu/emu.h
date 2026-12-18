@@ -1,7 +1,7 @@
 #pragma once
 
 /*
- * The SDL 3 emulator runtime for 64-bit Linux and macOS. A
+ * The SDL 3 emulator runtime for 64-bit Linux, macOS and Windows. A
  * machine (Spectrum, Amiga, ...) describes itself in an emu_machine_t, the
  * same interface as on the ESP32 boards (../esp32emu), and emu_main() does
  * the rest:
@@ -18,7 +18,8 @@
  * Where the boards have an SD card and NVS, the Pi has folders:
  *   emu_data_dir()    the "SD card": $SDLEMU_HOME, else ~/sdlemu (a
  *                     folder for each machine: its disks, its roms/)
- *   settings          ~/.config/sdlemu/settings.ini (emu/settings.h)
+ *   settings          ~/.config/sdlemu/settings.ini (emu/settings.h;
+ *                     Windows: %APPDATA%\sdlemu\settings.ini)
  *
  * Start-up: settings, reserve_memory(), storage(), the remembered disks, the
  * images named on the command line, the window, sound, start(). When

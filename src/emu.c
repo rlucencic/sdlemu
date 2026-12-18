@@ -5,21 +5,10 @@
  */
 #define _GNU_SOURCE
 #include <SDL3/SDL.h>
-#include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
 #include <getopt.h>
-#include <ifaddrs.h>
-#include <net/if.h>
-#include <netinet/in.h>
-#include <sys/statvfs.h>
 #include <math.h>
-#ifdef __APPLE__
-#include <mach/mach.h>
-#include <sys/sysctl.h>
-#endif
-#include <pthread.h>
-#include <signal.h>
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -28,7 +17,6 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
-#include <unistd.h>
 #include "emu/console.h"
 #include "emu/emu.h"
 #include "emu/log.h"
@@ -76,47 +64,38 @@ void emu_log(char level, const char *tag, const char *fmt, ...)
 
 /* ---- Time ---- */
 
+/* (Linux: an absolute sleep on the monotonic clock, no spinning; macOS and
+ * Windows: SDL's precise delay, its last bit spun)
+ */
 static uint64_t now_ns(void)
 {
+#ifdef __linux__
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000000000ull + ts.tv_nsec;
+#else
+    return SDL_GetTicksNS();
+#endif
 }
 
 static void sleep_until(uint64_t ns)
 {
-#ifdef __APPLE__
+#ifdef __linux__
+    struct timespec ts = { (time_t)(ns / 1000000000ull), (long)(ns % 1000000000ull) };
+    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL) == EINTR) {
+    }
+#else
     uint64_t now = now_ns();
     if (now < ns) {
         SDL_DelayPrecise(ns - now);
     }
-#else
-    struct timespec ts = { (time_t)(ns / 1000000000ull), (long)(ns % 1000000000ull) };
-    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL) == EINTR) {
-    }
 #endif
 }
 
-static double thread_cpu_s(pthread_t thread)
-{
-#ifdef __APPLE__
-    thread_basic_info_data_t info;
-    mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
-    if (thread_info(pthread_mach_thread_np(thread), THREAD_BASIC_INFO,
-                    (thread_info_t)&info, &count) != KERN_SUCCESS) {
-        return 0;
-    }
-    return info.user_time.seconds + info.system_time.seconds +
-           (info.user_time.microseconds + info.system_time.microseconds) / 1e6;
-#else
-    clockid_t cid;
-    struct timespec ts;
-    if (pthread_getcpuclockid(thread, &cid) != 0 || clock_gettime(cid, &ts) != 0) {
-        return 0;
-    }
-    return ts.tv_sec + ts.tv_nsec / 1e9;
-#endif
-}
+/* The window's and the emulation's threads' CPU time, each kept by the
+ * thread itself (the stats thread reads them)
+ */
+static atomic_ullong s_cpu_main_ns, s_cpu_emu_ns;
 
 /* ---- State ---- */
 
@@ -130,20 +109,20 @@ static atomic_uint s_frames;            /* frames emulated */
 static uint64_t s_session_start;
 
 /* The emulation thread and its pauses */
-static pthread_t s_emu_thread;
+static SDL_Thread *s_emu_thread;
 static bool s_thread_running;
-static pthread_mutex_t s_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t s_cond = PTHREAD_COND_INITIALIZER;
+static emu_mutex_t s_lock = EMU_MUTEX_INIT;
+static emu_cond_t s_cond = EMU_COND_INIT;
 static bool s_pause_request, s_paused;
-static pthread_mutex_t s_pause_lock;    /* recursive: one emu_paused() at a time */
+static emu_mutex_t s_pause_lock = EMU_MUTEX_INIT;   /* recursive (SDL's are): one emu_paused() at a time */
 static int s_pause_depth;
-static __thread bool t_emulation_thread;
+static EMU_THREAD_LOCAL bool t_emulation_thread;
 
 /* The presenter: render_line() only while this says so (not during a start) */
-static pthread_mutex_t s_present_lock = PTHREAD_MUTEX_INITIALIZER;
+static emu_mutex_t s_present_lock = EMU_MUTEX_INIT;
 static bool s_present_on;
 
-static pthread_mutex_t s_info_lock = PTHREAD_MUTEX_INITIALIZER;
+static emu_mutex_t s_info_lock = EMU_MUTEX_INIT;
 static emu_info_t s_info = { .state = EMU_SETUP, .temperature = NAN, .sd_card = true };
 static char s_message[512], s_drive_info[256];
 static atomic_uint s_stats_seq;         /* s_info renewed */
@@ -211,9 +190,9 @@ void emu_set_warp(bool on)
 
 void emu_set_drive_info(const char *text)
 {
-    pthread_mutex_lock(&s_info_lock);
+    emu_mutex_lock(&s_info_lock);
     snprintf(s_drive_info, sizeof(s_drive_info), "%s", text ? text : "");
-    pthread_mutex_unlock(&s_info_lock);
+    emu_mutex_unlock(&s_info_lock);
 }
 
 const char *emu_drive_info(void)
@@ -225,9 +204,9 @@ static atomic_bool s_redraw;            /* the window needs drawing again */
 
 void emu_set_message(const char *text)
 {
-    pthread_mutex_lock(&s_info_lock);
+    emu_mutex_lock(&s_info_lock);
     snprintf(s_message, sizeof(s_message), "%s", text ? text : "");
-    pthread_mutex_unlock(&s_info_lock);
+    emu_mutex_unlock(&s_info_lock);
     if (text && text[0]) {
         EMU_LOGW(TAG, "%s", text);
     }
@@ -250,12 +229,12 @@ void emu_measure_temperature(void)
 
 void emu_info(emu_info_t *info)
 {
-    pthread_mutex_lock(&s_info_lock);
+    emu_mutex_lock(&s_info_lock);
     *info = s_info;
-    pthread_mutex_unlock(&s_info_lock);
-    pthread_mutex_lock(&s_lock);
+    emu_mutex_unlock(&s_info_lock);
+    emu_mutex_lock(&s_lock);
     bool paused = s_paused && s_pause_request;
-    pthread_mutex_unlock(&s_lock);
+    emu_mutex_unlock(&s_lock);
     info->state = !s_started ? EMU_SETUP : paused ? EMU_PAUSED : EMU_RUNNING;
     if (info->state == EMU_RUNNING && M->halted && M->halted()) {
         info->state = EMU_HALTED;
@@ -445,22 +424,22 @@ static void frame_done(void)
     }
 }
 
-static void *emulation_thread(void *arg)
+static int emulation_thread(void *arg)
 {
     t_emulation_thread = true;
     uint64_t next = now_ns();
     while (!s_quit) {
-        pthread_mutex_lock(&s_lock);
+        emu_mutex_lock(&s_lock);
         if (s_pause_request || !s_started) {
             s_paused = true;
-            pthread_cond_broadcast(&s_cond);
+            emu_cond_broadcast(&s_cond);
             while ((s_pause_request || !s_started) && !s_quit) {
-                pthread_cond_wait(&s_cond, &s_lock);
+                emu_cond_wait(&s_cond, &s_lock);
             }
             s_paused = false;
             next = now_ns();
         }
-        pthread_mutex_unlock(&s_lock);
+        emu_mutex_unlock(&s_lock);
         if (s_quit) {
             break;
         }
@@ -470,6 +449,7 @@ static void *emulation_thread(void *arg)
         }
         M->run_frame();
         s_frames++;
+        s_cpu_emu_ns = sys_thread_cpu_ns();
         emudbg_frame_end();
         audio_pump();
         frame_done();
@@ -487,11 +467,11 @@ static void *emulation_thread(void *arg)
             next = now;                 /* too far behind: don't try to catch up */
         }
     }
-    pthread_mutex_lock(&s_lock);
+    emu_mutex_lock(&s_lock);
     s_paused = true;
-    pthread_cond_broadcast(&s_cond);
-    pthread_mutex_unlock(&s_lock);
-    return NULL;
+    emu_cond_broadcast(&s_cond);
+    emu_mutex_unlock(&s_lock);
+    return 0;
 }
 
 static void launch_emulation(void)
@@ -499,7 +479,8 @@ static void launch_emulation(void)
     if (s_thread_running) {
         return;
     }
-    if (pthread_create(&s_emu_thread, NULL, emulation_thread, NULL) != 0) {
+    s_emu_thread = emu_thread_create("emulation", emulation_thread, NULL);
+    if (s_emu_thread == NULL) {
         EMU_LOGE(TAG, "can't start the emulation thread");
         return;
     }
@@ -509,44 +490,44 @@ static void launch_emulation(void)
 /* Holds on the emulation (emu_paused(), the setup screen): the first stops
  * it between frames, and the presenter's drawing; the last lets it go on
  */
-static pthread_mutex_t s_hold_lock = PTHREAD_MUTEX_INITIALIZER;
+static emu_mutex_t s_hold_lock = EMU_MUTEX_INIT;
 static int s_holds;
 
 static void hold_emulation(void)
 {
-    pthread_mutex_lock(&s_hold_lock);
+    emu_mutex_lock(&s_hold_lock);
     if (s_holds++ == 0) {
-        pthread_mutex_lock(&s_present_lock);
+        emu_mutex_lock(&s_present_lock);
         s_present_on = false;
-        pthread_mutex_unlock(&s_present_lock);
-        pthread_mutex_lock(&s_lock);
+        emu_mutex_unlock(&s_present_lock);
+        emu_mutex_lock(&s_lock);
         s_pause_request = true;
-        pthread_mutex_unlock(&s_lock);
+        emu_mutex_unlock(&s_lock);
         emudbg_suspend();       /* out of a debugger stop: on to the frame's end */
-        pthread_mutex_lock(&s_lock);
+        emu_mutex_lock(&s_lock);
         while (s_thread_running && !s_paused) {
-            pthread_cond_wait(&s_cond, &s_lock);
+            emu_cond_wait(&s_cond, &s_lock);
         }
-        pthread_mutex_unlock(&s_lock);
+        emu_mutex_unlock(&s_lock);
     }
-    pthread_mutex_unlock(&s_hold_lock);
+    emu_mutex_unlock(&s_hold_lock);
 }
 
 static void release_emulation(void)
 {
-    pthread_mutex_lock(&s_hold_lock);
+    emu_mutex_lock(&s_hold_lock);
     if (s_holds > 0 && --s_holds == 0) {
-        pthread_mutex_lock(&s_lock);
+        emu_mutex_lock(&s_lock);
         s_pause_request = false;
-        pthread_cond_broadcast(&s_cond);
-        pthread_mutex_unlock(&s_lock);
-        pthread_mutex_lock(&s_present_lock);
+        emu_cond_broadcast(&s_cond);
+        emu_mutex_unlock(&s_lock);
+        emu_mutex_lock(&s_present_lock);
         s_present_on = s_started;
-        pthread_mutex_unlock(&s_present_lock);
+        emu_mutex_unlock(&s_present_lock);
         emudbg_resume();
         s_redraw = true;
     }
-    pthread_mutex_unlock(&s_hold_lock);
+    emu_mutex_unlock(&s_hold_lock);
 }
 
 bool emu_paused(void (*fn)(void *arg), void *arg)
@@ -556,13 +537,13 @@ bool emu_paused(void (*fn)(void *arg), void *arg)
         return true;
     }
     /* one at a time (recursive: a fn may call it again) */
-    pthread_mutex_lock(&s_pause_lock);
+    emu_mutex_lock(&s_pause_lock);
     s_pause_depth++;
     hold_emulation();
     fn(arg);
     release_emulation();
     s_pause_depth--;
-    pthread_mutex_unlock(&s_pause_lock);
+    emu_mutex_unlock(&s_pause_lock);
     return true;
 }
 
@@ -725,7 +706,7 @@ static SDL_Renderer *s_renderer;
 static SDL_Texture *s_texture;
 static emu_screen_t s_mode;
 static uint16_t *s_pixels;              /* the picture as last drawn */
-static pthread_mutex_t s_pixels_lock = PTHREAD_MUTEX_INITIALIZER;
+static emu_mutex_t s_pixels_lock = EMU_MUTEX_INIT;
 static uint32_t s_signature;
 static bool s_have_picture;
 static atomic_uint s_pictures;          /* drawn into the window */
@@ -777,7 +758,7 @@ static int shown_width(int *sx);
 static bool update_picture(void)
 {
     bool changed = false;
-    pthread_mutex_lock(&s_present_lock);
+    emu_mutex_lock(&s_present_lock);
     if (s_present_on) {
         /* The signature first, as the boards' presenter: it can choose the
          * frame that screen_mode() and render_line() then describe (the
@@ -790,10 +771,10 @@ static bool update_picture(void)
         if (mode.width > 0 && mode.height > 0) {
             if (mode.width != s_mode.width || mode.height != s_mode.height || mode.smooth != s_mode.smooth ||
                 s_texture == NULL) {
-                pthread_mutex_lock(&s_pixels_lock);
+                emu_mutex_lock(&s_pixels_lock);
                 free(s_pixels);
                 s_pixels = calloc((size_t)mode.width * mode.height, sizeof(uint16_t));
-                pthread_mutex_unlock(&s_pixels_lock);
+                emu_mutex_unlock(&s_pixels_lock);
                 make_texture(&mode);
                 s_have_picture = false;
             }
@@ -803,11 +784,11 @@ static bool update_picture(void)
                 s_rescale = true;
             }
             if ((!s_have_picture || sig != s_signature) && s_pixels && s_texture) {
-                pthread_mutex_lock(&s_pixels_lock);
+                emu_mutex_lock(&s_pixels_lock);
                 for (int y = 0; y < mode.height; y++) {
                     M->render_line(y, s_pixels + (size_t)y * mode.width);
                 }
-                pthread_mutex_unlock(&s_pixels_lock);
+                emu_mutex_unlock(&s_pixels_lock);
                 SDL_UpdateTexture(s_texture, NULL, s_pixels, mode.width * 2);
                 s_signature = sig;
                 s_have_picture = true;
@@ -815,7 +796,7 @@ static bool update_picture(void)
             }
         }
     }
-    pthread_mutex_unlock(&s_present_lock);
+    emu_mutex_unlock(&s_present_lock);
     return changed;
 }
 
@@ -914,9 +895,9 @@ static void draw_contents(void)
         s_pictures++;
     }
     char message[sizeof(s_message)];
-    pthread_mutex_lock(&s_info_lock);
+    emu_mutex_lock(&s_info_lock);
     snprintf(message, sizeof(message), "%s", s_message);
-    pthread_mutex_unlock(&s_info_lock);
+    emu_mutex_unlock(&s_info_lock);
     if (message[0] && !s_started) {
         draw_text(message, ww, wh);
     }
@@ -1097,7 +1078,7 @@ static void shot_fn(void *arg)
     /* the presenter's lock: its screen_signature() can choose another
      * frame (of another width) between the mode and the lines
      */
-    pthread_mutex_lock(&s_present_lock);
+    emu_mutex_lock(&s_present_lock);
     M->screen_mode(&mode);
     if (mode.width > 0 && mode.height > 0) {
         shot->pixels = malloc((size_t)mode.width * mode.height * sizeof(uint16_t));
@@ -1109,7 +1090,7 @@ static void shot_fn(void *arg)
             M->render_line(y, shot->pixels + (size_t)y * mode.width);
         }
     }
-    pthread_mutex_unlock(&s_present_lock);
+    emu_mutex_unlock(&s_present_lock);
 }
 
 /* <data>/screenshots/<machine><kind>-<n>.png, the next free n */
@@ -1134,8 +1115,8 @@ static void shot_name(const char *kind, char *name, size_t len)
 
 const char *emu_short_path(const char *path, char *buf, size_t len)
 {
-    const char *home = getenv("HOME");
-    size_t n = home ? strlen(home) : 0;
+    const char *home = emu_home_dir();
+    size_t n = strlen(home);
     if (n > 1 && strncmp(path, home, n) == 0 && (path[n] == '/' || path[n] == 0)) {
         snprintf(buf, len, "~%s", path + n);
     } else {
@@ -1151,8 +1132,8 @@ typedef struct {
     bool ok, done;
 } window_shot_t;
 
-static pthread_mutex_t s_wshot_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t s_wshot_cond = PTHREAD_COND_INITIALIZER;
+static emu_mutex_t s_wshot_lock = EMU_MUTEX_INIT;
+static emu_cond_t s_wshot_cond = EMU_COND_INIT;
 
 /* (the main thread) */
 static void window_shot(window_shot_t *w)
@@ -1168,11 +1149,11 @@ static void window_shot(window_shot_t *w)
     SDL_DestroySurface(rgb);
     SDL_DestroySurface(s);
     SDL_RenderPresent(s_renderer);
-    pthread_mutex_lock(&s_wshot_lock);
+    emu_mutex_lock(&s_wshot_lock);
     w->ok = ok;
     w->done = true;
-    pthread_cond_broadcast(&s_wshot_cond);
-    pthread_mutex_unlock(&s_wshot_lock);
+    emu_cond_broadcast(&s_wshot_cond);
+    emu_mutex_unlock(&s_wshot_lock);
 }
 
 static Uint32 s_ui_event;
@@ -1191,17 +1172,16 @@ bool emu_window_shot(const char *path, char *made, size_t len)
     if (!SDL_PushEvent(&e)) {
         return false;
     }
-    struct timespec until;
-    clock_gettime(CLOCK_REALTIME, &until);
-    until.tv_sec += 5;
-    pthread_mutex_lock(&s_wshot_lock);
+    uint64_t until = SDL_GetTicks() + 5000;
+    emu_mutex_lock(&s_wshot_lock);
     while (!w.done) {
-        if (pthread_cond_timedwait(&s_wshot_cond, &s_wshot_lock, &until) != 0) {
+        uint64_t now = SDL_GetTicks();
+        if (now >= until || !emu_cond_wait_ms(&s_wshot_cond, &s_wshot_lock, (int32_t)(until - now))) {
             break;
         }
     }
     bool done = w.done, ok = w.ok;
-    pthread_mutex_unlock(&s_wshot_lock);
+    emu_mutex_unlock(&s_wshot_lock);
     if (!done) {
         /* the main thread still has it: it mustn't write into this frame */
         EMU_LOGE(TAG, "the window didn't answer: quitting would be safest");
@@ -1382,12 +1362,18 @@ static void insert_fn(void *arg)
 static void insert_file(const char *path)
 {
     char full[DISKS_NAME_LEN];
-    if (path[0] != '/') {
-        char cwd[DISKS_NAME_LEN / 2];
-        snprintf(full, sizeof(full), "%s/%s", getcwd(cwd, sizeof(cwd)) ? cwd : ".", path);
+    if (!emu_path_absolute(path)) {
+        char *cwd = SDL_GetCurrentDirectory();          /* (its separator at the end) */
+        snprintf(full, sizeof(full), "%s%s", cwd ? cwd : "./", path);
+        SDL_free(cwd);
     } else {
         snprintf(full, sizeof(full), "%s", path);
     }
+#ifdef _WIN32
+    for (char *p = full; *p; p++) {
+        *p = *p == '\\' ? '/' : *p;
+    }
+#endif
     if (M->disks == NULL || !disks_ready()) {
         EMU_LOGW(TAG, "the %s has no drives", M->short_name);
         return;
@@ -1687,7 +1673,7 @@ static void key_event(const SDL_Event *e)
         s_swallow[sc] = false;
         return;
     }
-    if (k->down && !k->repeat && (k->mod & SDL_KMOD_CTRL) && (k->mod & HOST_MOD) && host_key(sc)) {
+    if (k->down && !k->repeat && HOST_KEYS_HELD(k->mod) && host_key(sc)) {
         s_swallow[sc] = true;
         return;
     }
@@ -1790,7 +1776,7 @@ static struct {
     emu_pad_t sent;                     /* as the machine has it */
     uint8_t keys;                       /* state.buttons whose keys it holds */
 } s_pads[EMU_PADS];
-static pthread_mutex_t s_pads_lock = PTHREAD_MUTEX_INITIALIZER;     /* names for the console's i */
+static emu_mutex_t s_pads_lock = EMU_MUTEX_INIT;     /* names for the console's i */
 /* The console's pads (`pad`): SDL's virtual gamepads, plugged in as SDL's own */
 static SDL_Joystick *s_vpads[EMU_PADS];
 
@@ -1925,13 +1911,13 @@ static void pad_added(SDL_JoystickID id)
         return;
     }
     SDL_SetGamepadPlayerIndex(g, i);
-    pthread_mutex_lock(&s_pads_lock);
+    emu_mutex_lock(&s_pads_lock);
     s_pads[i].g = g;
     s_pads[i].id = id;
     /* the joystick's name: the gamepad's is its mapping's, one for pads alike */
     const char *jname = SDL_GetJoystickName(SDL_GetGamepadJoystick(g));
     snprintf(s_pads[i].name, sizeof(s_pads[i].name), "%s", jname ? jname : name ? name : "?");
-    pthread_mutex_unlock(&s_pads_lock);
+    emu_mutex_unlock(&s_pads_lock);
     EMU_LOGI(TAG, "pad %d: %s (%s)", i, s_pads[i].name, M->gamepad ? "a joystick" : "keys");
     pad_read(i);
     s_pads[i].sent.buttons = 0xFF;      /* the machine told once, at rest too (the IIGS: a joystick there) */
@@ -1945,9 +1931,9 @@ static void pad_removed(SDL_JoystickID id)
         return;
     }
     SDL_Gamepad *g = s_pads[i].g;
-    pthread_mutex_lock(&s_pads_lock);
+    emu_mutex_lock(&s_pads_lock);
     s_pads[i].g = NULL;
-    pthread_mutex_unlock(&s_pads_lock);
+    emu_mutex_unlock(&s_pads_lock);
     pad_send(i);
     SDL_CloseGamepad(g);
     EMU_LOGI(TAG, "pad %d unplugged (%s)", i, s_pads[i].name);
@@ -1966,13 +1952,13 @@ void emu_pads_text(char *buf, size_t len)
 {
     size_t n = 0;
     buf[0] = 0;
-    pthread_mutex_lock(&s_pads_lock);
+    emu_mutex_lock(&s_pads_lock);
     for (int i = 0; i < EMU_PADS && n < len; i++) {
         if (s_pads[i].g != NULL) {
             n += (size_t)snprintf(buf + n, len - n, "%s%d %s", n ? ", " : "", i, s_pads[i].name);
         }
     }
-    pthread_mutex_unlock(&s_pads_lock);
+    emu_mutex_unlock(&s_pads_lock);
 }
 
 /* The console's pad: through the main thread (vpad_apply()) */
@@ -2079,17 +2065,15 @@ static float read_temperature(void)
     return ok ? milli / 1000.0f : NAN;
 }
 
-static pthread_t s_main_thread;
-
-static void *stats_thread(void *arg)
+static int stats_thread(void *arg)
 {
     unsigned last_frames = s_frames, last_pictures = s_pictures;
     uint64_t last = now_ns();
-    double last_main = thread_cpu_s(s_main_thread), last_emu = 0;
+    double last_main = s_cpu_main_ns / 1e9, last_emu = s_cpu_emu_ns / 1e9;
     int tick = 0;
     while (!s_quit) {
         for (int i = 0; i < 10 && !s_quit; i++) {
-            usleep(100000);
+            SDL_Delay(100);
         }
         if (s_quit) {
             break;
@@ -2097,10 +2081,10 @@ static void *stats_thread(void *arg)
         uint64_t now = now_ns();
         double dt = (now - last) / 1e9;
         unsigned frames = s_frames, pictures = s_pictures;
-        double cpu_main = thread_cpu_s(s_main_thread);
-        double cpu_emu = s_thread_running ? thread_cpu_s(s_emu_thread) : 0;
+        double cpu_main = s_cpu_main_ns / 1e9;
+        double cpu_emu = s_cpu_emu_ns / 1e9;
         emu_info_t info;
-        pthread_mutex_lock(&s_info_lock);
+        emu_mutex_lock(&s_info_lock);
         info = s_info;
         info.fps = (float)((frames - last_frames) / dt);
         info.pictures = (float)((pictures - last_pictures) / dt);
@@ -2117,7 +2101,7 @@ static void *stats_thread(void *arg)
             info.temperature = read_temperature();
         }
         s_info = info;
-        pthread_mutex_unlock(&s_info_lock);
+        emu_mutex_unlock(&s_info_lock);
         s_stats_seq++;
         last = now;
         last_frames = frames;
@@ -2130,7 +2114,7 @@ static void *stats_thread(void *arg)
             M->every_second();
         }
     }
-    return NULL;
+    return 0;
 }
 
 static void update_title(void)
@@ -2155,98 +2139,6 @@ static void update_title(void)
 }
 
 /* ---- Status ---- */
-
-typedef struct {
-    char model[96], hostname[96], address[160];
-    long uptime;
-    uint64_t mem_total, mem_free, data_total, data_free;
-} emu_host_info_t;
-
-static void emu_host_info(emu_host_info_t *h)
-{
-    memset(h, 0, sizeof(*h));
-    FILE *f = fopen("/proc/device-tree/model", "r");
-    if (f == NULL || fgets(h->model, sizeof(h->model), f) == NULL) {
-#ifdef __APPLE__
-        snprintf(h->model, sizeof(h->model), "macOS");
-#else
-        snprintf(h->model, sizeof(h->model), "Linux");
-#endif
-    }
-    if (f) {
-        fclose(f);
-    }
-    h->model[strcspn(h->model, "\n")] = 0;
-    for (size_t n = strlen(h->model); n > 0 && h->model[n - 1] == ' '; n--) {
-        h->model[n - 1] = 0;
-    }
-    gethostname(h->hostname, sizeof(h->hostname) - 1);
-    struct ifaddrs *ifs;
-    if (getifaddrs(&ifs) == 0) {
-        for (struct ifaddrs *i = ifs; i; i = i->ifa_next) {
-            if (i->ifa_addr == NULL || i->ifa_addr->sa_family != AF_INET || (i->ifa_flags & IFF_LOOPBACK) ||
-                strncmp(i->ifa_name, "docker", 6) == 0 || strncmp(i->ifa_name, "br-", 3) == 0 ||
-                strncmp(i->ifa_name, "veth", 4) == 0 || strncmp(i->ifa_name, "virbr", 5) == 0) {
-                continue;               /* containers' and VMs' bridges: not where the page is */
-            }
-            char ip[INET_ADDRSTRLEN];
-            inet_ntop(AF_INET, &((struct sockaddr_in *)i->ifa_addr)->sin_addr, ip, sizeof(ip));
-            size_t n = strlen(h->address);
-            snprintf(h->address + n, sizeof(h->address) - n, "%s%s", n ? ", " : "", ip);
-        }
-        freeifaddrs(ifs);
-    }
-#ifdef __APPLE__
-    /* No /proc: the boot time, the memory's size and the VM's page counts
-       (available: free and inactive pages, as psutil counts them) */
-    struct timeval boot;
-    size_t size = sizeof(boot);
-    if (sysctlbyname("kern.boottime", &boot, &size, NULL, 0) == 0 && boot.tv_sec > 0) {
-        h->uptime = (long)(time(NULL) - boot.tv_sec);
-    }
-    uint64_t memsize = 0;
-    size = sizeof(memsize);
-    if (sysctlbyname("hw.memsize", &memsize, &size, NULL, 0) == 0) {
-        h->mem_total = memsize;
-    }
-    vm_statistics64_data_t vm;
-    mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
-    vm_size_t page = 0;
-    if (h->mem_total && host_page_size(mach_host_self(), &page) == KERN_SUCCESS &&
-        host_statistics64(mach_host_self(), HOST_VM_INFO64, (host_info64_t)&vm, &count) == KERN_SUCCESS) {
-        h->mem_free = ((uint64_t)vm.free_count + vm.inactive_count) * page;
-    }
-    f = NULL;
-#else
-    double up = 0;
-    f = fopen("/proc/uptime", "r");
-    if (f) {
-        if (fscanf(f, "%lf", &up) != 1) {
-            up = 0;
-        }
-        fclose(f);
-    }
-    h->uptime = (long)up;
-    f = fopen("/proc/meminfo", "r");
-#endif
-    char line[128];
-    while (f && fgets(line, sizeof(line), f)) {
-        unsigned long long kb;
-        if (sscanf(line, "MemTotal: %llu kB", &kb) == 1) {
-            h->mem_total = kb * 1024;
-        } else if (sscanf(line, "MemAvailable: %llu kB", &kb) == 1) {
-            h->mem_free = kb * 1024;
-        }
-    }
-    if (f) {
-        fclose(f);
-    }
-    struct statvfs vfs;
-    if (statvfs(s_data_dir, &vfs) == 0) {
-        h->data_total = (uint64_t)vfs.f_blocks * vfs.f_frsize;
-        h->data_free = (uint64_t)vfs.f_bavail * vfs.f_frsize;
-    }
-}
 
 static void duration_text(long s, char *buf, size_t len)
 {
@@ -2331,7 +2223,7 @@ void emu_status_json(char *buf, size_t len)
 
     /* The computer: the boards' fields the page reads, and rows of its own */
     emu_host_info_t h;
-    emu_host_info(&h);
+    sys_info(&h, s_data_dir);
     emu_json_object(&j, "board");
     emu_json_str(&j, "name", h.model);
     emu_json_str(&j, "title", "Desktop");
@@ -2448,6 +2340,26 @@ static void usage(const char *prog, FILE *f)
     fprintf(f, "\nSettings: %s\n", emu_settings_path());
 }
 
+/* The program's name: argv[0] without its folder (Windows: nor ".exe") */
+static const char *program_name(const char *argv0)
+{
+    static char name[64];
+    const char *base = argv0;
+    for (const char *p = argv0; *p; p++) {
+        if (*p == '/' || *p == '\\') {
+            base = p + 1;
+        }
+    }
+    snprintf(name, sizeof(name), "%s", base);
+#ifdef _WIN32
+    size_t n = strlen(name);
+    if (n > 4 && strcasecmp(name + n - 4, ".exe") == 0) {
+        name[n - 4] = 0;
+    }
+#endif
+    return name;
+}
+
 static void parse_options(int argc, char **argv)
 {
     static const struct option longopts[] = {
@@ -2465,7 +2377,7 @@ static void parse_options(int argc, char **argv)
         { "help", no_argument, NULL, 'h' },
         { 0 },
     };
-    const char *prog = strrchr(argv[0], '/') ? strrchr(argv[0], '/') + 1 : argv[0];
+    const char *prog = program_name(argv[0]);
     int c;
     while ((c = getopt_long(argc, argv, "d:fs:c:p:w:Svh", longopts, NULL)) != -1) {
         switch (c) {
@@ -2519,8 +2431,7 @@ static void set_data_dir(void)
     if (d != NULL && d[0]) {
         snprintf(s_data_dir, sizeof(s_data_dir), "%s", d);
     } else {
-        const char *home = getenv("HOME");
-        home = home ? home : ".";
+        const char *home = emu_home_dir();
         snprintf(s_data_dir, sizeof(s_data_dir), "%s/sdlemu", home);
         if (stat(s_data_dir, &st) != 0 && errno == ENOENT) {
             char legacy[sizeof(s_data_dir)];
@@ -2531,6 +2442,11 @@ static void set_data_dir(void)
             }
         }
     }
+#ifdef _WIN32
+    for (char *p = s_data_dir; *p; p++) {
+        *p = *p == '\\' ? '/' : *p;         /* (the paths made from it use '/') */
+    }
+#endif
     size_t n = strlen(s_data_dir);
     while (n > 1 && s_data_dir[n - 1] == '/') {
         s_data_dir[--n] = 0;
@@ -2825,6 +2741,7 @@ static void main_loop(void)
     uint64_t ui_drawn = 0;
     while (!s_quit) {
         SDL_Event e;
+        s_cpu_main_ns = sys_thread_cpu_ns();
         if (SDL_WaitEventTimeout(&e, 20)) {
             do {
                 if (e.type == s_frame_event) {
@@ -2887,17 +2804,8 @@ static void on_signal(int sig)
 int emu_main(const emu_machine_t *machine, int argc, char **argv)
 {
     M = machine;
-    s_main_thread = pthread_self();
-    pthread_mutexattr_t attr;
-    pthread_mutexattr_init(&attr);
-    pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE);
-    pthread_mutex_init(&s_pause_lock, &attr);
     parse_options(argc, argv);
-    signal(SIGPIPE, SIG_IGN);
-    signal(SIGTTIN, SIG_IGN);           /* a console read in the background fails instead of stopping us */
-    struct sigaction sa = { .sa_handler = on_signal };
-    sigaction(SIGINT, &sa, NULL);
-    sigaction(SIGTERM, &sa, NULL);
+    sys_init(on_signal);                /* (signals: a console read in the background fails instead of stopping us) */
 
     set_data_dir();
     EMU_LOGI(TAG, "%s: data in %s, settings in %s", M->name, s_data_dir, emu_settings_path());
@@ -2925,7 +2833,7 @@ int emu_main(const emu_machine_t *machine, int argc, char **argv)
     s_frame_event = SDL_RegisterEvents(2);
     s_ui_event = s_frame_event + 1;
     /* The View menu's scale and smoothing, this program's */
-    const char *base = strrchr(argv[0], '/') ? strrchr(argv[0], '/') + 1 : argv[0];
+    const char *base = program_name(argv[0]);
     size_t n = 0;
     for (; base[n] && n + 1 < sizeof(s_prog); n++) {
         s_prog[n] = isalnum((unsigned char)base[n]) ? base[n] : '_';
@@ -2973,9 +2881,9 @@ int emu_main(const emu_machine_t *machine, int argc, char **argv)
     if (opt.start) {
         bool ok = false;
         start_fn(&ok);
-        pthread_mutex_lock(&s_present_lock);
+        emu_mutex_lock(&s_present_lock);
         s_present_on = ok;
-        pthread_mutex_unlock(&s_present_lock);
+        emu_mutex_unlock(&s_present_lock);
         if (ok) {
             launch_emulation();
         } else if (!s_message[0]) {
@@ -2987,8 +2895,7 @@ int emu_main(const emu_machine_t *machine, int argc, char **argv)
     }
     s_redraw = true;
 
-    pthread_t stats;
-    pthread_create(&stats, NULL, stats_thread, NULL);
+    SDL_Thread *stats = emu_thread_create("stats", stats_thread, NULL);
     emu_console_start(opt.console_port, !opt.no_stdin);
     emu_web_start(opt.web_port);
 
@@ -2997,13 +2904,13 @@ int emu_main(const emu_machine_t *machine, int argc, char **argv)
     /* Out: the emulation stopped between frames (a debugger stop let go) */
     s_quit = true;
     emudbg_suspend();
-    pthread_mutex_lock(&s_lock);
-    pthread_cond_broadcast(&s_cond);
-    pthread_mutex_unlock(&s_lock);
+    emu_mutex_lock(&s_lock);
+    emu_cond_broadcast(&s_cond);
+    emu_mutex_unlock(&s_lock);
     if (s_thread_running) {
-        pthread_join(s_emu_thread, NULL);
+        SDL_WaitThread(s_emu_thread, NULL);
     }
-    pthread_join(stats, NULL);
+    SDL_WaitThread(stats, NULL);
     if (s_started && M->shutdown) {
         M->shutdown();
     }

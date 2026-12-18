@@ -1,25 +1,25 @@
 /*
- * Settings in ~/.config/sdlemu/settings.ini: "[section]" lines, then
+ * Settings in ~/.config/sdlemu/settings.ini (Windows: %APPDATA%\sdlemu\
+ * settings.ini): "[section]" lines, then
  * "key=value" lines (the value is the rest of the line). Kept in memory,
  * the whole file written again at each change.
  *
  * Several of the family's programs may run at once and share the file: a
- * change takes a lock on the file's folder (flock), reads the file again,
+ * change takes a lock on the file's folder (flock; Windows: a lock file's),
+ * reads the file again,
  * makes the change and writes it through a temporary file of its own, so
  * no program's change undoes another's. Reads come from memory: what this
  * program read last, its own changes included.
  */
 #include <errno.h>
-#include <fcntl.h>
-#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/file.h>
 #include <sys/stat.h>
-#include <unistd.h>
+#include "emu/host.h"
 #include "emu/log.h"
 #include "emu/settings.h"
+#include "emu_internal.h"
 
 static const char *TAG = "settings";
 
@@ -27,7 +27,7 @@ typedef struct {
     char *ns, *key, *value;
 } entry_t;
 
-static pthread_mutex_t s_lock = PTHREAD_MUTEX_INITIALIZER;
+static emu_mutex_t s_lock = EMU_MUTEX_INIT;
 static entry_t *s_entries;
 static int s_count, s_cap;
 static char s_path[1024];
@@ -118,12 +118,22 @@ static void load(void)
         return;
     }
     s_loaded = true;
+#ifdef _WIN32
+    const char *appdata = getenv("APPDATA");
+    const char *base = appdata && appdata[0] ? appdata : emu_home_dir();
+    const char *config = "";
+#else
     const char *xdg = getenv("XDG_CONFIG_HOME");
-    const char *home = getenv("HOME");
     bool use_xdg = xdg != NULL && xdg[0] == '/';
-    const char *base = use_xdg ? xdg : (home ? home : ".");
+    const char *base = use_xdg ? xdg : emu_home_dir();
     const char *config = use_xdg ? "" : "/.config";
+#endif
     snprintf(s_path, sizeof(s_path), "%s%s/sdlemu/settings.ini", base, config);
+#ifdef _WIN32
+    for (char *p = s_path; *p; p++) {
+        *p = *p == '\\' ? '/' : *p;
+    }
+#endif
     struct stat st;
     if (stat(s_path, &st) != 0 && errno == ENOENT) {
         char legacy[sizeof(s_path)];
@@ -140,7 +150,7 @@ static void load(void)
  * until end_change(): -1 if the folder can't be locked (then the change
  * goes ahead as before, unguarded)
  */
-static int begin_change(void)
+static intptr_t begin_change(void)
 {
     load();
     make_dirs(s_path);
@@ -150,23 +160,17 @@ static int begin_change(void)
     if (slash != NULL) {
         *slash = 0;
     }
-    int fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    while (fd >= 0 && flock(fd, LOCK_EX) != 0) {
-        if (errno != EINTR) {
-            EMU_LOGW(TAG, "can't lock %s: %s", dir, strerror(errno));
-            close(fd);
-            fd = -1;
-        }
+    intptr_t lock = sys_lock_dir(dir);
+    if (lock == -1) {
+        EMU_LOGW(TAG, "can't lock %s", dir);
     }
     read_file();
-    return fd;
+    return lock;
 }
 
-static void end_change(int fd)
+static void end_change(intptr_t lock)
 {
-    if (fd >= 0) {
-        close(fd); /* the lock goes with it */
-    }
+    sys_unlock_dir(lock);
 }
 
 static int compare_entries(const void *a, const void *b)
@@ -179,19 +183,12 @@ static int compare_entries(const void *a, const void *b)
 static void save(void)
 {
     /* a temporary file of this program's own: settings.ini.XXXXXX */
-    char tmp[sizeof(s_path) + 8];
-    snprintf(tmp, sizeof(tmp), "%s.XXXXXX", s_path);
-    int fd = mkstemp(tmp);
-    FILE *f = fd >= 0 ? fdopen(fd, "w") : NULL;
+    char tmp[sizeof(s_path) + 40];
+    FILE *f = sys_temp_file(s_path, tmp, sizeof(tmp));
     if (f == NULL) {
         EMU_LOGW(TAG, "can't write %s: %s", s_path, strerror(errno));
-        if (fd >= 0) {
-            close(fd);
-            unlink(tmp);
-        }
         return;
     }
-    fchmod(fd, 0644);
     qsort(s_entries, s_count, sizeof(entry_t), compare_entries);
     const char *ns = NULL;
     for (int i = 0; i < s_count; i++) {
@@ -201,21 +198,21 @@ static void save(void)
         }
         fprintf(f, "%s=%s\n", s_entries[i].key, s_entries[i].value);
     }
-    if (fclose(f) != 0 || rename(tmp, s_path) != 0) {
+    if (fclose(f) != 0 || !emu_rename(tmp, s_path)) {
         EMU_LOGW(TAG, "can't write %s: %s", s_path, strerror(errno));
-        unlink(tmp);
+        remove(tmp);
     }
 }
 
 bool emu_setting_get_str(const char *ns, const char *key, char *buf, size_t len)
 {
-    pthread_mutex_lock(&s_lock);
+    emu_mutex_lock(&s_lock);
     load();
     entry_t *e = find(ns, key);
     if (e != NULL && len > 0) {
         snprintf(buf, len, "%s", e->value);
     }
-    pthread_mutex_unlock(&s_lock);
+    emu_mutex_unlock(&s_lock);
     return e != NULL;
 }
 
@@ -235,7 +232,7 @@ bool emu_setting_get_int(const char *ns, const char *key, int32_t *value)
 
 void emu_setting_set_str(const char *ns, const char *key, const char *value)
 {
-    pthread_mutex_lock(&s_lock);
+    emu_mutex_lock(&s_lock);
     /* No line breaks in a value: the file is one per line */
     char clean[2048];
     snprintf(clean, sizeof(clean), "%s", value ? value : "");
@@ -244,20 +241,20 @@ void emu_setting_set_str(const char *ns, const char *key, const char *value)
             *p = ' ';
         }
     }
-    int lock = begin_change();
+    intptr_t lock = begin_change();
     entry_t *e = find(ns, key);
     if (e == NULL || strcmp(e->value, clean) != 0) {
         put(ns, key, clean);
         save();
     }
     end_change(lock);
-    pthread_mutex_unlock(&s_lock);
+    emu_mutex_unlock(&s_lock);
 }
 
 void emu_setting_erase(const char *ns, const char *key)
 {
-    pthread_mutex_lock(&s_lock);
-    int lock = begin_change();
+    emu_mutex_lock(&s_lock);
+    intptr_t lock = begin_change();
     entry_t *e = find(ns, key);
     if (e != NULL) {
         free(e->ns);
@@ -267,7 +264,7 @@ void emu_setting_erase(const char *ns, const char *key)
         save();
     }
     end_change(lock);
-    pthread_mutex_unlock(&s_lock);
+    emu_mutex_unlock(&s_lock);
 }
 
 void emu_setting_set_int(const char *ns, const char *key, int32_t value)
@@ -279,8 +276,8 @@ void emu_setting_set_int(const char *ns, const char *key, int32_t value)
 
 const char *emu_settings_path(void)
 {
-    pthread_mutex_lock(&s_lock);
+    emu_mutex_lock(&s_lock);
     load();
-    pthread_mutex_unlock(&s_lock);
+    emu_mutex_unlock(&s_lock);
     return s_path;
 }

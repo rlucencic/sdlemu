@@ -4,31 +4,58 @@
  * emu/console.h).
  */
 #define _GNU_SOURCE
-#include <arpa/inet.h>
 #include <errno.h>
-#include <netinet/in.h>
-#include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <time.h>
+#ifdef _WIN32
+#include <io.h>
+#else
 #include <unistd.h>
+#endif
 #include "emu/console.h"
 #include "emu/emu.h"
 #include "emu/log.h"
+#include "emu/net.h"
 #include "emu_internal.h"
 
 static const char *TAG = "console";
 
-static __thread int t_out = 1;          /* where this thread's command answers */
-static __thread bool t_said;            /* the command answered something */
+/* Where this thread's command answers: a client, or (EMU_NO_SOCKET) stdout */
+static EMU_THREAD_LOCAL emu_socket_t t_out = EMU_NO_SOCKET;
+static EMU_THREAD_LOCAL bool t_said;            /* the command answered something */
 
-static void write_all(int fd, const char *s, size_t n)
+/* stdout and stdin as file descriptors (never through stdio: see
+ * read_line())
+ */
+static long fd_write(int fd, const char *s, size_t n)
 {
+#ifdef _WIN32
+    return _write(fd, s, (unsigned)n);
+#else
+    return (long)write(fd, s, n);
+#endif
+}
+
+static long fd_read(int fd, char *s, size_t n)
+{
+#ifdef _WIN32
+    return _read(fd, s, (unsigned)n);
+#else
+    return (long)read(fd, s, n);
+#endif
+}
+
+static void write_all(emu_socket_t to, const char *s, size_t n)
+{
+    if (to != EMU_NO_SOCKET) {
+        emu_net_send_all(to, s, n);
+        return;
+    }
     while (n > 0) {
-        ssize_t w = write(fd, s, n);
+        long w = fd_write(1, s, n);
         if (w <= 0) {
             if (w < 0 && errno == EINTR) {
                 continue;
@@ -36,7 +63,7 @@ static void write_all(int fd, const char *s, size_t n)
             return;
         }
         s += w;
-        n -= w;
+        n -= (size_t)w;
     }
 }
 
@@ -323,15 +350,13 @@ static void until_typed(const char *arg)
         emu_console_printf("no typing\n");
         return;
     }
-    struct timespec start, now;
-    clock_gettime(CLOCK_MONOTONIC, &start);
+    uint64_t start = SDL_GetTicksNS();
     while (m->typing()) {
-        clock_gettime(CLOCK_MONOTONIC, &now);
-        if ((now.tv_sec - start.tv_sec) + (now.tv_nsec - start.tv_nsec) / 1e9 >= limit) {
+        if ((SDL_GetTicksNS() - start) / 1e9 >= limit) {
             emu_console_printf("still typing after %g s\n", limit);
             return;
         }
-        usleep(20 * 1000);
+        SDL_Delay(20);
     }
     emu_console_printf("typed\n");
 }
@@ -343,7 +368,7 @@ static void until_typed(const char *arg)
  */
 static void execute(char *line)
 {
-    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static emu_mutex_t lock = EMU_MUTEX_INIT;
     line[strcspn(line, "\r\n")] = 0;
     while (*line == ' ' || *line == '\t') {
         line++;
@@ -352,9 +377,9 @@ static void execute(char *line)
         until_typed(line + 1);
         return;
     }
-    pthread_mutex_lock(&lock);
+    emu_mutex_lock(&lock);
     run_command(line);
-    pthread_mutex_unlock(&lock);
+    emu_mutex_unlock(&lock);
 }
 
 /* Lines read from a file descriptor, not through stdio: a thread blocked in
@@ -363,7 +388,7 @@ static void execute(char *line)
  * run: until its ssh ended), or until an idle console client went
  */
 typedef struct {
-    int fd;
+    emu_socket_t sock;          /* a client's, or EMU_NO_SOCKET: stdin */
     size_t len;
     char buf[4096];
 } line_reader_t;
@@ -386,8 +411,9 @@ static bool read_line(line_reader_t *r, char *line, size_t size)
             memmove(r->buf, r->buf + n, r->len);
             return true;
         }
-        ssize_t got = read(r->fd, r->buf + r->len, sizeof(r->buf) - r->len);
-        if (got < 0 && errno == EINTR) {
+        long got = r->sock != EMU_NO_SOCKET ? emu_net_recv(r->sock, r->buf + r->len, sizeof(r->buf) - r->len)
+                                            : fd_read(0, r->buf + r->len, sizeof(r->buf) - r->len);
+        if (got < 0 && r->sock == EMU_NO_SOCKET && errno == EINTR) {
             continue;
         }
         if (got <= 0) {
@@ -405,82 +431,64 @@ static bool read_line(line_reader_t *r, char *line, size_t size)
     }
 }
 
-static void *stdin_thread(void *arg)
+static int stdin_thread(void *arg)
 {
-    static line_reader_t in = { .fd = 0 };
+    static line_reader_t in = { .sock = EMU_NO_SOCKET };
     char line[4096];
-    t_out = 1;
+    t_out = EMU_NO_SOCKET;
     while (read_line(&in, line, sizeof(line))) {
         execute(line);
     }
-    return NULL;
+    return 0;
 }
 
-static void *client_thread(void *arg)
+static int client_thread(void *arg)
 {
-    int fd = (int)(intptr_t)arg;
+    emu_socket_t fd = (emu_socket_t)(intptr_t)arg;
     line_reader_t *in = malloc(sizeof(*in));
     char line[4096];
     t_out = fd;
     if (in != NULL) {
-        in->fd = fd;
+        in->sock = fd;
         in->len = 0;
         while (read_line(in, line, sizeof(line))) {
             execute(line);
         }
         free(in);
     }
-    close(fd);
-    return NULL;
+    emu_net_close(fd);
+    return 0;
 }
 
-static void *listen_thread(void *arg)
+static int listen_thread(void *arg)
 {
-    int listener = (int)(intptr_t)arg;
+    emu_socket_t listener = (emu_socket_t)(intptr_t)arg;
     for (;;) {
-        int fd = accept(listener, NULL, NULL);
-        if (fd < 0) {
-            if (errno == EINTR) {
-                continue;
-            }
+        emu_socket_t fd = emu_net_accept(listener);
+        if (fd == EMU_NO_SOCKET) {
             break;
         }
-        pthread_t t;
-        if (pthread_create(&t, NULL, client_thread, (void *)(intptr_t)fd) == 0) {
-            pthread_detach(t);
-        } else {
-            close(fd);
+        if (!emu_thread_start("console client", client_thread, (void *)(intptr_t)fd)) {
+            emu_net_close(fd);
         }
     }
-    return NULL;
+    return 0;
 }
 
 void emu_console_start(int port, bool use_stdin)
 {
-    pthread_t t;
-    if (use_stdin && pthread_create(&t, NULL, stdin_thread, NULL) == 0) {
-        pthread_detach(t);
+    if (use_stdin) {
+        emu_thread_start("console stdin", stdin_thread, NULL);
     }
     if (port <= 0) {
         return;
     }
-    int listener = socket(AF_INET, SOCK_STREAM, 0);
-    int one = 1;
-    setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-    struct sockaddr_in addr = {
-        .sin_family = AF_INET,
-        .sin_port = htons((uint16_t)port),
-        .sin_addr.s_addr = htonl(INADDR_LOOPBACK),
-    };
-    if (listener < 0 || bind(listener, (struct sockaddr *)&addr, sizeof(addr)) < 0 || listen(listener, 4) < 0) {
-        EMU_LOGW(TAG, "no console on 127.0.0.1:%d: %s", port, strerror(errno));
-        if (listener >= 0) {
-            close(listener);
-        }
+    emu_socket_t listener = emu_net_listen(false, port, 4);
+    if (listener == EMU_NO_SOCKET) {
+        EMU_LOGW(TAG, "no console on 127.0.0.1:%d: %s", port, emu_net_error());
         return;
     }
-    if (pthread_create(&t, NULL, listen_thread, (void *)(intptr_t)listener) == 0) {
-        pthread_detach(t);
+    if (emu_thread_start("console", listen_thread, (void *)(intptr_t)listener)) {
         EMU_LOGI(TAG, "console on 127.0.0.1:%d", port);
     }
 }

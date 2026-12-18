@@ -1,10 +1,13 @@
 # sdlemu: the shared runtime for the sdl* emulators
 
 The SDL 3 desktop side of the esp32emu family. The same CMake projects
-target Linux arm64 (including Raspberry Pi 5), Linux amd64 and macOS arm64.
+target Linux arm64 (including Raspberry Pi 5), Linux amd64, macOS arm64 and
+(since 2026-12-18) Windows x64 and ARM64 with Visual Studio's C compiler
+(cl.exe: "Windows" below). SDL 3.4 or newer.
 Users are `sdlzx`, `sdlcpc`, `sdlcbm`, `sdlcoco`, `sdlgs`, `sdlmsx`,
 `sdlxl`, `sdlste`, `sdlpc`, `sdlmac`, `sdlmac2`, `sdlmac3`, `sdlarc`,
-`sdlami`, `sdlql`, `sdlelectron`, `sdloric`, `sdlcoupe`, `sdlpcw`, and, under
+`sdlami`, `sdlql`, `sdlelectron`, `sdloric`, `sdlcoupe`, `sdlpcw`, `sdltt`
+(the Atari TT and Falcon: esp32ste's core with `ST_TT`), and, under
 way since 2026-12-04, `sdlsun` (Sun SPARCstation 1) and `sdlsgi` (SGI IRIS
 Indigo): their cores are their esp32 siblings' own (`../esp32sun`,
 `../esp32sgi`), no esp32emu CPU core. Build the whole matrix for shared
@@ -30,11 +33,16 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
 | `src/menu.c` | The window's menus (2026-12-17, the user's request): File, View, Command and Disks (`emu_menus[]`, a drive's lines from `disks_name()`), and the bar drawn at the window's top where the system has none (Linux; macOS with `SDLEMU_DRAWN_MENU=1`): 24 points high, the picture and the setup screen below it (`menubar_height()`), a menu down on a click, its item run on the release; the commands are emu.c's (`emu_command()`, `_enabled()`, `_checked()`), the console's `menu <cmd> [drive]` and `click <x> <y>` drive them |
 | `src/menu_mac.m` | The same menus on the Mac's menu bar (Cocoa, after SDL's application menu, before its Window menu): items with keys take Ctrl+Cmd+key before the window, run through SDL's events (`emu_command_async()`), ticked and greyed as they open, the Disks menu made again each time (`menuNeedsUpdate:`) |
 | `src/ui.c` | The setup screen: SDL drawing on a 1024 x 600 canvas scaled to the window; SDL3_ttf text (Ubuntu or DejaVu font; on macOS Helvetica or Arial) or SDL's 8 x 8 debug font |
+| `src/thread.c`, `include/emu/thread.h` | Threads, mutexes and conditions on SDL 3 (no pthreads anywhere: the user's call, 2026-12-18): `emu_mutex_t`/`emu_cond_t` statics made on first use (`EMU_MUTEX_INIT`, as `PTHREAD_MUTEX_INITIALIZER`; SDL's mutexes are recursive), `emu_thread_create()` (8 MB stacks, Linux's default; Windows' is 1 MB) and `emu_thread_start()` (detached); the glue's too |
+| `src/net.c`, `include/emu/net.h` | TCP sockets as opaque handles (`emu_socket_t`, -1 none): BSD sockets or Winsock (no `windows.h` in the machines' code), listen (127.0.0.1, or every interface IPv6 and IPv4), accept, send/recv (-2 would block, no SIGPIPE), poll; the web page, the console, the debugger, the QL's and TT's serial lines |
+| `src/host.c`, `include/emu/host.h` | The system's side: `emu_home_dir()` (SDL's, '/' on Windows too), `emu_path_absolute()`, `emu_disk_space()`, `emu_rename()` (replacing: Windows' `rename()` doesn't); emu_internal.h's `sys_*()`: the status's facts (model, hostname, addresses, uptime, memory), a thread's CPU time (each thread samples its own), signals, the settings folder's lock (flock, or a lock file's `LockFileEx`), its temporary file |
+| `src/emudbg_sdl.c` | esp32emu's emudbg's host side on the two above (in place of its `emudbg_posix.c`) |
+| `compat/msvc/` | MSVC builds only: `sdlemu_msvc.h`, forced into every file of a machine (`/FI`): the GNU C the cores share with the boards in MSVC's terms (`__atomic_*` through `_Generic` onto `_Interlocked*` and, on ARM64, `__iso_volatile_*` with `__dmb` barriers; the bit builtins; `__attribute__` and `__extension__` dropped on cl.exe), POSIX names on the CRT's (`strcasecmp`, `localtime_r`, `fseeko`, `mkdir(p, m)`, 64-bit `off_t` and `stat()`/`fstat()` as `_stat64`); `<unistd.h>`, `<strings.h>`, `<dirent.h>`, `<getopt.h>`, `<utime.h>` stand-ins and `posix.c` (clock_gettime, usleep, pread/pwrite, opendir, getopt_long with GNU's permutation, strlcpy); `sdlemu.manifest` (the UTF-8 code page: file names with any letters; long paths) |
 | `src/web.c` | The boards' web page (esp32emu's `web/index.html`, built in by `cmake/embed.cmake`) and its API, a thread a connection |
 | `src/console.c` | Line commands from stdin and 127.0.0.1:6400 |
 | `src/disks.c` | esp32emu's disks.c on the data folder; a name starting with `/` is a path anywhere |
 | `src/settings.c` | `~/.config/sdlemu/settings.ini`, sections as NVS namespaces |
-| `src/png.c` | Screenshots (libpng) |
+| `src/png.c` | Screenshots: SDL 3.4's `SDL_SavePNG()` (no libpng since 2026-12-18), RGB565 widened as before (c * 255 / 31: the smoke test's pictures unchanged) |
 | `include/emu/nvs.h` | ESP-IDF's NVS calls over the settings file: the esp32* `settings.c` files carry over as they are |
 | `cmake/embed.cmake`, `sdlemu_embed()` | A file built in (the web page; a machine's web script: `NAME` and `NAME_SIZE` for `.web_script`, `.web_script_end`) |
 | `tools/port_glue.py` | An esp32* project's `main/*.c` into an sdl* project's `src/`: the board APIs replaced (log, NVS, heap_caps, delays, `app_main`), `#if CONFIG_IDF_TARGET_ESP32P4` resolved to the Tab5's branch; then lists what's left |
@@ -46,7 +54,8 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
 | `tools/capture.sh`, `tools/xwd2png.py` | The forwarded window as a PNG |
 | `tools/smoke.py`, `tests/smoke/` | The smoke test (run on the Pi): every machine headless with scratch data and settings, typed into (`T`, `u`), its picture against `tests/smoke/<machine>.png`; `--record` makes those, `--list` says which disk images a test needs (named in `~/sdlemu/smoke.conf`, not in git); `--builds DIR` takes the programs from `ci_build.sh`'s `--out`, `--out DIR` its logs and pictures; one at a time (a lock: a second waits) |
 | `tools/nightly.sh` | The smoke test every night at 02:30 (the Pi's cron; `--install` puts the line there): its own shallow clones of every repo at GitHub's `main` in `~/sdlemu-nightly` (never the trees `pi.sh` syncs into), all 19 built afresh and started (`ci_build.sh --run`), then `smoke.py` on those builds; `--status` shows the last night's report (what changed since the night before, the build table, the smoke test) and the last two weeks' lines; `runs/<date>/` keeps 14 nights' logs and pictures. A failed night opens a GitHub issue (label `nightly`; later failures comment on it, the next night that passes closes it) through `.github/workflows/nightly-report.yml`: the bot opens it, not the Pi's `gh` (the user's account: GitHub tells no one of their own doings), and mentions the owner; the report with the home folder as `~` and `smoke.conf`'s image names as `<image>` (the repo is public); `SDLEMU_NIGHTLY_ISSUE=dry` writes it without sending |
-| `tools/ci_build.sh`, `.github/workflows/build.yml` | The build check: every machine configured afresh in a folder of its own (`--out`, default `/tmp/sdlemu-ci`; the projects' `build/` untouched), its warnings counted, then (`--run`) started headless without ROMs and its setup screen taken through the console (`setup-<machine>.png`), `q`; `--clone` fetches the repos missing beside sdlemu. The workflow runs it on GitHub on a push to sdlemu and nightly: Linux x86-64 against SDL 3.2.30 built from source (the oldest the README claims; no SDL3_ttf: the 8 x 8 font), macOS arm64 with Homebrew's SDL 3 and SDL3_ttf; the table, commits built and warnings in the run's summary, logs and pictures as artifacts |
+| `tools/ci_build.sh`, `.github/workflows/build.yml` | The build check: every machine configured afresh in a folder of its own (`--out`, default `/tmp/sdlemu-ci`; the projects' `build/` untouched), its warnings counted, then (`--run`) started headless without ROMs and its setup screen taken through the console (`setup-<machine>.png`), `q`; `--clone` fetches the repos missing beside sdlemu. The workflow runs it on GitHub on a push to sdlemu and nightly: Linux x86-64 against SDL 3.4.22 built from source (3.4 the oldest the README claims since 2026-12-18; no SDL3_ttf: the 8 x 8 font), macOS arm64 with Homebrew's SDL 3 and SDL3_ttf, Windows x64 and ARM64 through `win_build.ps1`; the sdltt machine (`tt`, its sibling esp32ste) among them since 2026-12-18; the table, commits built and warnings in the run's summary, logs and pictures as artifacts |
+| `tools/win_build.ps1` | The build check on Windows (PowerShell 7; 2026-12-18): SDL's VC packages into `.deps` once, each machine with CMake's Visual Studio generator (`-Arch x64|arm64`) into `%TEMP%\sdlemu-win-<arch>`, SDL's DLLs beside it (`sdlemu_runtime_dlls()`); `-Run` starts each headless as `ci_build.sh --run` does, `-Clone` fetches missing repos. The workflow's Windows jobs run it (`windows-latest`, `windows-11-arm`) |
 | `tools/ci_docker.sh` | The workflow's Linux job here, in Docker (Ubuntu 24.04, the workflow's packages and SDL from `build.yml`, GCC or `CC=clang`): `ci_build.sh` on the trees beside sdlemu as they are, uncommitted changes too (a workflow or SDL change tried before a push); the image made once (~3 min), then reused; logs and setup screens to `--out` (default `/tmp/sdlemu-ci-docker`) |
 | `tools/data_folders.sh` | An old data folder's shared `roms/`, `floppies/`, `disks/`, `atari/` into the machines' own folders, and the CBM's, CoCo's, CPC's and MSX's cartridges into their `roms/` (run on the Pi; `-n` only says) |
 
@@ -265,6 +274,57 @@ and started (`ci_build.sh --run`, 0 new warnings). Not checked by a
 script: the Mac's menu bar itself (System Events wants Accessibility
 access the shell hasn't got) and Insert...'s file dialog (it would open
 on the user's screen): by eye.
+
+## Windows (2026-12-18)
+
+The user's request: every machine on Windows x64 and ARM64 with Visual
+Studio's C compiler (cl.exe), not WSL2 or MinGW; SDL 3 instead of pthreads;
+SDL 3.4 the minimum (its PNG writer: libpng gone). The same CMake projects
+and sources; Windows-only code in `compat/msvc/` and `#ifdef _WIN32` beside
+the POSIX code, never instead of it.
+
+- **The cores stay the boards'**: what cl.exe lacks of GNU C comes from the
+  forced header (atomics, builtins, attributes) or was made plain C in the
+  core with the same machine code on GCC: the five `typeof`s gave their
+  anonymous structs a tag (`cbm_hist`, `cpc_asic_dma`, `x86_regs`,
+  `mips_quiet`, `i82072_seek`), the Z80's case ranges are `CASE4/8/16`
+  runs, the C64's and Coupé's `[a ... b]` initializers spelled out (the
+  Coupé's 16 KB of $FF in macros, const: in flash on the boards), the
+  ARM2's computed goto a `switch` over the same labels where there's no
+  `__GNUC__` (`ARM2_SWITCH`), esp32mac3's statement expression an inline
+  function, esp32ste's `#ifdef` inside a macro's arguments two whole calls,
+  the IIGS's hex-float table decimal (the same binary32s, checked).
+  usernet.c has a Winsock path beside its BSD and lwIP ones (`sock_close`,
+  `sock_errno()`, DNS from `GetNetworkParams()`).
+- **The machines' builds**: `sdlemu_warnings(<target> [gcc options])` in
+  every machine's CMakeLists.txt (MSVC's warnings are sdlemu's: `/W3` and
+  the conversions GCC doesn't warn about off), `${SDLEMU_NO_WARNINGS}`,
+  `${SDLEMU_FORCE_INCLUDE}`, `${SDLEMU_STRICT_FP}` for `-w`, `-include`,
+  `-frounding-math`; `sdlemu_zlib(<target>)` (the system's zlib, else
+  1.3.2's sources fetched: the Spectrum's tapes needed it too, they had it
+  through libpng); `sdlemu_runtime_dlls(<target>)`. cl.exe gets `/std:c17
+  /utf-8 /Zc:preprocessor /experimental:c11atomics` (the Coupé's and
+  emu.c's `<stdatomic.h>`; VS 2022 17.5 on), never `/Zc:__STDC__` (the
+  CRT's POSIX names go with it).
+- **Windows' own**: AltGr is Ctrl + the right Alt, so the window's keys
+  take the left Alt only (`HOST_KEYS_HELD()`; the Croatian `\ [ ]` are
+  AltGr+Q, F, G); `rename()` doesn't replace (`emu_rename()`); `open()` and
+  `fopen()` binary by default (`_set_fmode()` in `sys_init()`); paths with
+  '/' throughout (`emu_home_dir()`, the data folder and dropped files
+  turned so), absolute with a drive letter (`emu_path_absolute()`); the
+  program's name without ".exe" for its settings (`program_name()`); the
+  pacing as macOS's (`SDL_DelayPrecise()`); fonts Segoe UI or Arial; a
+  console program (logs and the console on the terminal; Explorer opens
+  one beside the window).
+- **Checked here, not on Windows** (2026-12-18; the user's Windows PC has
+  it next): every machine compiled and linked for Windows x64 and ARM64 by
+  clang-cl against the MSVC CRT and Windows SDK (xwin, on the Mac; a
+  scratch toolchain, not in the repo) with GNU C extensions as errors (as
+  cl.exe has none of them), 0 errors and 0 warnings, real PE32+ programs;
+  macOS (`ci_build.sh --run`) and the Pi built and started all 22. What
+  clang-cl can't show: cl.exe's own parsing (`_Generic` on qualified
+  types, the dropped attributes), and nothing ran on Windows yet. The
+  first `win_build.ps1` there is the test.
 
 ## Lessons
 

@@ -12,6 +12,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include "emu/disks.h"
+#include "emu/host.h"
 #include "emu/emu.h"
 #include "emu/log.h"
 #include "emu/settings.h"
@@ -63,7 +64,7 @@ static bool is_image(const char *name)
 
 void disks_path(char *path, size_t len, const char *name)
 {
-    if (name[0] == '/') {
+    if (emu_path_absolute(name)) {
         snprintf(path, len, "%s", name);
     } else {
         snprintf(path, len, is_cart(name) ? "%s/" ROMS "/%s" : "%s/%s", s_folder, name);

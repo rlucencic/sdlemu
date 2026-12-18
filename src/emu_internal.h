@@ -5,7 +5,10 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
+#include "emu/host.h"
+#include "emu/thread.h"
 
 /* The window's own keys: Ctrl+Alt+<key>, on macOS Ctrl+Cmd+<key> (Option,
  * SDL's Alt, is a key the machines want there). HOST_KEYS names them in the
@@ -17,10 +20,27 @@
 #define HOST_MOD SDL_KMOD_GUI
 #define HOST_KEYS "Ctrl+Cmd"
 #define HOST_QUIT "Cmd+Q"
+#define HOST_KEYS_HELD(mod) (((mod) & SDL_KMOD_CTRL) && ((mod) & SDL_KMOD_GUI))
+#elif defined(_WIN32)
+/* Windows' AltGr is Ctrl and the right Alt (the Croatian keyboard's \ [ ]
+ * and others): only the left Alt makes the window's keys
+ */
+#define HOST_MOD SDL_KMOD_LALT
+#define HOST_KEYS "Ctrl+Alt"
+#define HOST_QUIT "Ctrl+Alt+Q"
+#define HOST_KEYS_HELD(mod) (((mod) & SDL_KMOD_CTRL) && ((mod) & SDL_KMOD_LALT) && !((mod) & SDL_KMOD_RALT))
 #else
 #define HOST_MOD SDL_KMOD_ALT
 #define HOST_KEYS "Ctrl+Alt"
 #define HOST_QUIT "Ctrl+Alt+Q"
+#define HOST_KEYS_HELD(mod) (((mod) & SDL_KMOD_CTRL) && ((mod) & SDL_KMOD_ALT))
+#endif
+
+/* A thread's own variable */
+#ifdef _MSC_VER
+#define EMU_THREAD_LOCAL __declspec(thread)
+#else
+#define EMU_THREAD_LOCAL __thread
 #endif
 
 /* The colon to print after a drive's name, none when the name ends in one
@@ -181,3 +201,22 @@ void emu_console_start(int port, bool use_stdin);
 /* png.c: RGB565 pixels as an 8-bit RGB PNG; 8-bit RGB rows as one */
 bool emu_write_png(const char *path, const uint16_t *pixels, int width, int height);
 bool emu_write_png_rgb(const char *path, const void *rgb, int width, int height, int pitch);
+
+/* host.c: the system's facts for the status (the boards' /api/status) */
+typedef struct {
+    char model[96], hostname[96], address[160];
+    long uptime;
+    uint64_t mem_total, mem_free, data_total, data_free;
+} emu_host_info_t;
+
+void sys_info(emu_host_info_t *h, const char *data_dir);
+void sys_hostname(char *buf, size_t len);
+/* The calling thread's CPU time */
+uint64_t sys_thread_cpu_ns(void);
+/* At the start: Ctrl+C and the like call on_signal; sockets ready */
+void sys_init(void (*on_signal)(int));
+/* A lock on a folder, between processes (-1: none) */
+intptr_t sys_lock_dir(const char *dir);
+void sys_unlock_dir(intptr_t lock);
+/* A new file of this process's own beside base (its path in path) */
+FILE *sys_temp_file(const char *base, char *path, size_t len);

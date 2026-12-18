@@ -9,6 +9,8 @@ file(READ "${IN}" hex HEX)
 string(LENGTH "${hex}" digits)
 math(EXPR size "${digits} / 2")
 string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${hex}")
+# (a line every 16 bytes: MSVC and editors take short lines better)
+string(REGEX REPLACE "(0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,0x..,)" "\\1\n" bytes "${bytes}")
 file(WRITE "${OUT}"
     "/* Made from ${IN} by sdlemu's cmake/embed.cmake */\n"
     "#include <stddef.h>\n"

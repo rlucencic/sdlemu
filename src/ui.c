@@ -85,6 +85,9 @@ static const char *const font_files[] = {
     /* macOS: its own fonts (Helvetica's collection: face 0, the regular) */
     "/System/Library/Fonts/Helvetica.ttc",
     "/System/Library/Fonts/Supplemental/Arial.ttf",
+    /* Windows: Segoe UI, else Arial */
+    "C:/Windows/Fonts/segoeui.ttf",
+    "C:/Windows/Fonts/arial.ttf",
     NULL,
 };
 
