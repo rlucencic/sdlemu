@@ -344,6 +344,15 @@ the POSIX code, never instead of it.
   a machine racing on its own thread garbles one picture, never memory. The
   same test found `st_type()` searching scancodes below $60 only: the UK
   TOS 3.06's `\` and `|` (the ISO key) never typed (esp32ste's acia.c).
+  Every machine read for it (2026-12-18): the ST (320/640, 416/832 with
+  its borders open), the TT and the C128 (400/800 on 40/80 DISPLAY) take
+  the width live in both calls; the Amiga, Archimedes and PC pin a frame
+  at `screen_signature()`, the colour Macs' width is the monitor's (a
+  restart to change), the rest never change it. Besides this presenter,
+  esp32emu's console screen dump and the debugger's `screen` drew in place
+  and got the same line of their own (its `dbg_test` plants such a
+  machine: ASan caught the overrun); the boards' presenter always had one
+  (1024/1536 pixels).
 
 - **X forwarding carries every changed picture**: a 704 x 600 window over
   `ssh -Y` showed 8 pictures a second with the whole border changing each
