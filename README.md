@@ -199,10 +199,10 @@ uses an existing `rpi5emu/settings.ini` under the config directory if
 
 - The machine READMEs describe Pi compatibility checks. On Linux amd64, macOS arm64
   and Windows x64 and ARM64, GitHub builds the 21 public machines nightly and starts
-  each without its ROMs (sdltt, private for now, where it's checked out) (Windows: since 2026-12-18, the first port; not yet run with
-  ROMs, a window or sound on a Windows PC);
-  the ZX Spectrum and IBM PC were also run there with console and screenshot smoke
-  tests. Interactive macOS input and audio still need testing.
+  each without its ROMs (sdltt, private for now, where it's checked out). Windows
+  since 2026-12-18 (cl.exe on x64 and ARM64): not yet run with ROMs, a window or
+  sound on a Windows PC. The ZX Spectrum and IBM PC were also run on Linux and macOS
+  with console and screenshot smoke tests. Interactive macOS input and audio still need testing.
 - Gamepads were tested with SDL's virtual ones (the console's `pad`), not yet with a
   real pad.
 
