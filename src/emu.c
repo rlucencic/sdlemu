@@ -738,6 +738,31 @@ static void texture_scale_mode(const emu_screen_t *mode)
         SDL_SetTextureScaleMode(s_texture, sharp ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
 }
 
+/* The machine's lines into pixels, each through a line of its own as wide
+ * as any machine's widest mode, then the mode's width of it copied: a
+ * machine whose mode changes on its own thread between screen_mode() and
+ * render_line() may draw a line of the new width (sdltt's TT: TOS changing
+ * resolution at boot, in warp, wrote 640-pixel lines into the presenter's
+ * 320-pixel rows and broke the heap). Such a frame comes out wrong, once,
+ * and memory stays whole. (under s_present_lock)
+ */
+#define RENDER_LINE_MAX 4096
+
+static void render_lines(const emu_screen_t *mode, uint16_t *pixels)
+{
+    static uint16_t line[RENDER_LINE_MAX + 64];
+    if (mode->width > RENDER_LINE_MAX) {
+        for (int y = 0; y < mode->height; y++) {
+            M->render_line(y, pixels + (size_t)y * mode->width);
+        }
+        return;
+    }
+    for (int y = 0; y < mode->height; y++) {
+        M->render_line(y, line);
+        memcpy(pixels + (size_t)y * mode->width, line, (size_t)mode->width * sizeof(uint16_t));
+    }
+}
+
 static void make_texture(const emu_screen_t *mode)
 {
     if (s_texture) {
@@ -785,9 +810,7 @@ static bool update_picture(void)
             }
             if ((!s_have_picture || sig != s_signature) && s_pixels && s_texture) {
                 emu_mutex_lock(&s_pixels_lock);
-                for (int y = 0; y < mode.height; y++) {
-                    M->render_line(y, s_pixels + (size_t)y * mode.width);
-                }
+                render_lines(&mode, s_pixels);
                 emu_mutex_unlock(&s_pixels_lock);
                 SDL_UpdateTexture(s_texture, NULL, s_pixels, mode.width * 2);
                 s_signature = sig;
@@ -1086,9 +1109,7 @@ static void shot_fn(void *arg)
     if (shot->pixels) {
         shot->width = mode.width;
         shot->height = mode.height;
-        for (int y = 0; y < mode.height; y++) {
-            M->render_line(y, shot->pixels + (size_t)y * mode.width);
-        }
+        render_lines(&mode, shot->pixels);
     }
     emu_mutex_unlock(&s_present_lock);
 }

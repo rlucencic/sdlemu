@@ -52,7 +52,7 @@ plus `settings.h` (NVS's place) and `log.h` (`EMU_LOGx` for `ESP_LOGx`).
 | `tools/console.sh` | Console commands to the Pi's emulator |
 | `tools/pi.ps1`, `tools/console.ps1` | The same from Windows (PowerShell 7.4+): the trees synced through git, not rsync |
 | `tools/capture.sh`, `tools/xwd2png.py` | The forwarded window as a PNG |
-| `tools/smoke.py`, `tests/smoke/` | The smoke test (run on the Pi): every machine headless with scratch data and settings, typed into (`T`, `u`), its picture against `tests/smoke/<machine>.png`; `--record` makes those, `--list` says which disk images a test needs (named in `~/sdlemu/smoke.conf`, not in git); `--builds DIR` takes the programs from `ci_build.sh`'s `--out`, `--out DIR` its logs and pictures; one at a time (a lock: a second waits) |
+| `tools/smoke.py`, `tests/smoke/` | The smoke test (run on the Pi): every machine headless with scratch data and settings, typed into (`T`, `u`), its picture against `tests/smoke/<machine>.png`; `--record` makes those, `--list` says which disk images a test needs (named in `~/sdlemu/smoke.conf`, not in git); `--builds DIR` takes the programs from `ci_build.sh`'s `--out`, `--out DIR` its logs and pictures; one at a time (a lock: a second waits). Since 2026-12-18 the Sun (its PROM on ttya, no framebuffer or network: broken into, Forth typed; only the terminal's last 7 rows compared, the banner's serial and Ethernet address being a new NVRAM's random ones), the SGI (its PROM on LG1: the maintenance menu's command monitor, `hinv`, a line it doesn't know), the TT and the Falcon (TOS 3.06 and 4.04 from the ST's AUTO floppy, its typing): ROMs only; `tt` and `falcon` skipped where sdltt isn't built (the nightly's clones) |
 | `tools/nightly.sh` | The smoke test every night at 02:30 (the Pi's cron; `--install` puts the line there): its own shallow clones of every repo at GitHub's `main` in `~/sdlemu-nightly` (never the trees `pi.sh` syncs into), all 19 built afresh and started (`ci_build.sh --run`), then `smoke.py` on those builds; `--status` shows the last night's report (what changed since the night before, the build table, the smoke test) and the last two weeks' lines; `runs/<date>/` keeps 14 nights' logs and pictures. A failed night opens a GitHub issue (label `nightly`; later failures comment on it, the next night that passes closes it) through `.github/workflows/nightly-report.yml`: the bot opens it, not the Pi's `gh` (the user's account: GitHub tells no one of their own doings), and mentions the owner; the report with the home folder as `~` and `smoke.conf`'s image names as `<image>` (the repo is public); `SDLEMU_NIGHTLY_ISSUE=dry` writes it without sending |
 | `tools/ci_build.sh`, `.github/workflows/build.yml` | The build check: every machine configured afresh in a folder of its own (`--out`, default `/tmp/sdlemu-ci`; the projects' `build/` untouched), its warnings counted, then (`--run`) started headless without ROMs and its setup screen taken through the console (`setup-<machine>.png`), `q`; `--clone` fetches the repos missing beside sdlemu. The workflow runs it on GitHub on a push to sdlemu and nightly: Linux x86-64 against SDL 3.4.22 built from source (3.4 the oldest the README claims since 2026-12-18; no SDL3_ttf: the 8 x 8 font), macOS arm64 with Homebrew's SDL 3 and SDL3_ttf, Windows x64 and ARM64 through `win_build.ps1`; `tt` (sdltt, its sibling esp32ste) only where `../sdltt` is there (since 2026-12-18): its repo is private, so neither the runners' clones nor the nightly's have it (it broke the first Windows run's clone); the table, commits built and warnings in the run's summary, logs and pictures as artifacts |
 | `tools/win_build.ps1` | The build check on Windows (PowerShell 7; 2026-12-18): SDL's VC packages into `.deps` once, each machine with CMake's Visual Studio generator (`-Arch x64|arm64`) into `%TEMP%\sdlemu-win-<arch>`, SDL's DLLs beside it (`sdlemu_runtime_dlls()`); `-Run` starts each headless as `ci_build.sh --run` does, `-Clone` fetches missing repos. The workflow's Windows jobs run it (`windows-latest`, `windows-11-arm`) |
@@ -330,6 +330,20 @@ the POSIX code, never instead of it.
   a real ARM64 Windows machine beyond the runner.
 
 ## Lessons
+
+- **The presenter trusted the width `screen_mode()` reported**
+  (2026-12-18, found by the TT's new smoke test: `free(): invalid next
+  size` 2 runs in 3, the pre-port build too): sdltt's `render_line()`
+  draws the frame being emulated at that moment (`tf.width`), and TOS
+  changing resolution at boot (in warp) between the two calls wrote
+  640-pixel lines into the presenter's 320-pixel rows. gdb and ASan hid it
+  (their timing); a preloaded SIGABRT handler's backtrace (`backtrace()`,
+  then `addr2line`) named `update_picture()`, and "invalid next size" said
+  the buffer freed was the one overrun. Lines are rendered into a line of
+  their own (`render_lines()`, 4096 pixels) and the reported width copied:
+  a machine racing on its own thread garbles one picture, never memory. The
+  same test found `st_type()` searching scancodes below $60 only: the UK
+  TOS 3.06's `\` and `|` (the ISO key) never typed (esp32ste's acia.c).
 
 - **X forwarding carries every changed picture**: a 704 x 600 window over
   `ssh -Y` showed 8 pictures a second with the whole border changing each

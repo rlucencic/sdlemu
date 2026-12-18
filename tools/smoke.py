@@ -12,14 +12,17 @@ pixel as one of the pictures has it (a cursor blinks).
 
 A test that needs a disk image takes its name from <data folder>/smoke.conf,
 "pc = <name in pc/>" lines (--list says what each is), and is skipped without
-it. The ST's floppy is made here (an AUTO program that echoes the keys), and
-the PCW's boot disk (a boot sector that shows the keys that have been down).
+it. The ST's floppy is made here (an AUTO program that echoes the keys; the
+TT's and the Falcon's tests take it too), and the PCW's boot disk (a boot
+sector that shows the keys that have been down). The Sun and the SGI need
+only their PROMs.
 
   --record      the first picture of each test as its new reference: look at it
   --list        the tests and what they need
   --builds DIR  the programs from DIR/sdl<machine>/sdl<machine> (ci_build.sh's
                 --out), not the projects' build folders
   --out DIR     the logs and pictures there
+  --help        this
 
 Exit status: the number of tests that failed. Every test's log and pictures,
 and a failed one's differences in red: /tmp/sdlemu-smoke/out (or --out). One
@@ -126,6 +129,33 @@ TESTS = [
     # cursor key and Space, which the text hasn't)
     dict(name="pcw", project="sdlpcw", folder="pcw", images=["pcw-keys"],
          steps=["@2", "T Hello,PCW!\\n", "u", "pad 0 up a", "@0.3", "pad 0", "@0.5"]),
+    # The SPARCstation's PROM on ttya (no framebuffer, no network: it tries
+    # the network's boot for ever), broken into (B: its old monitor), n for
+    # the Forth monitor (the first line after it is lost: a blank one), then
+    # a sum, a line of text and the PROM's version. A new NVRAM's banner has
+    # a random serial and Ethernet address, so only the last 7 of the
+    # terminal's 34 rows are compared (80 x 34 of 12 x 22, centred): the
+    # screen is full by then and scrolls, the blank lines first making sure
+    dict(name="sun", project="sdlsun", folder="sun", choices=["Framebuffer=0", "Network=0"],
+         crop=(96, 76 + 27 * 22, 960, 7 * 22),
+         steps=["warp on", "@8", "warp off", "B", "@1", "T n", "@1", "T \\n", "u", "@1"]
+         + ["T \\n", "u"] * 6
+         + ["T 3 4 + .\\n", "u", "T .( Hello, World! a+b*c {x}~42) cr\\n", "u", "T .version\\n", "u", "@1.5"]),
+    # The Indigo's PROM on LG1 (no disk: "Unable to boot" once its
+    # diagnostics and chime are done, ~31 s of its time), its maintenance
+    # menu's command monitor (5), hinv, and a line it doesn't know, typed on
+    # the Indigo's keyboard
+    dict(name="sgi", project="sdlsgi", folder="sgi", choices=["Network=0"],
+         steps=["warp on", "@40", "warp off", "@1", "T \\n", "u", "@3", "T 5\\n", "u", "@3", "T hinv\\n", "u",
+                "@2", "T a+b*c {x}~42 (one, two)\\n", "u", "@2"]),
+    # The TT's TOS 3.06 and the Falcon's TOS 4.04 from the ST's floppy (its
+    # AUTO program echoes the keys), typed through TOS's own key tables
+    dict(name="tt", project="sdltt", folder="tt", images=["st-keys"],
+         steps=["warp on", "@15", "warp off", "@1", "T Hello, World!\\n", "T a=b+c; x<y>z ~|{}[]_@#$%^&*()\\n",
+                "T 0123456789 '\"`/?\\\\\\n"] + BASIC),
+    dict(name="falcon", project="sdltt", folder="tt", choices=["Model=1"], images=["st-keys"],
+         steps=["warp on", "@20", "warp off", "@1", "T Hello, World!\\n", "T a=b+c; x<y>z ~|{}[]_@#$%^&*()\\n",
+                "T 0123456789 '\"`/?\\\\\\n"] + BASIC),
 ]
 
 # The ST's AUTO program: prints "keys:", then echoes every key (Cconin), a
@@ -405,6 +435,9 @@ def lock():
 
 def main():
     args = sys.argv[1:]
+    if "--help" in args or "-h" in args:
+        print(__doc__)
+        return 0
     builds = option(args, "--builds")
     out = option(args, "--out") or os.path.join(BASE, "out")
     record = "--record" in args
@@ -413,6 +446,9 @@ def main():
             needs = "; ".join(f"{k}: {v}" for k, v in t.get("needs", {}).items())
             print(f"{t['name']:9} {t['project']:12} {needs}")
         return 0
+    others = [a for a in args if a.startswith("-") and a not in ("--record", "--list")]
+    if others:
+        sys.exit(f"no option {others[0]} (--help)")
     names = [a.removeprefix("sdl") for a in args if not a.startswith("--")]
     unknown = [n for n in names if n not in [t["name"] for t in TESTS] + ["ste"]]
     if unknown:
