@@ -14,9 +14,12 @@
 # .github/workflows/build.yml runs it on Linux x86-64 and macOS arm64.
 # (bash 3.2 and no GNU tools: macOS's)
 set -u
-MACHINES="zx cpc cbm coco gs msx xl ste pc mac mac2 mac3 arc ami ql electron oric coupe pcw sun sgi tt"
+MACHINES="zx cpc cbm coco gs msx xl ste pc mac mac2 mac3 arc ami ql electron oric coupe pcw sun sgi"
 here=$(cd "$(dirname "$0")/.." && pwd)
 root=$(dirname "$here")
+# sdltt (the TT and Falcon, esp32ste's core) where it's beside sdlemu: its
+# repo is private, so not on GitHub's runners or in the nightly's clones
+[ -d "$root/sdltt" ] && MACHINES="$MACHINES tt"
 out=${TMPDIR:-/tmp}/sdlemu-ci
 clone=0 run=0 list=""
 while [ $# -gt 0 ]; do
