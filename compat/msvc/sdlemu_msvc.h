@@ -22,7 +22,12 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-/* (no <time.h> or <stdio.h>: a core may have its own clock() or the like) */
+/* (no <time.h> or <stdio.h>: a core may have its own clock() or the like;
+ * and not the C runtime's min() and max() macros, which no POSIX code
+ * expects: emu8950 defines its own)
+ */
+#undef min
+#undef max
 
 /* ---- GNU keywords and attributes ---- */
 

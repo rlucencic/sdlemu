@@ -108,7 +108,8 @@ if(MSVC)
         # GCC's), and quiet about what GCC and Clang take as it is
         target_compile_options(sdlemu PUBLIC /experimental:c11atomics /Zc:preprocessor /W3
             /wd4244 /wd4267 /wd4018 /wd4146 /wd4305 /wd4200 /wd4201 /wd4100 /wd4090 /wd4047 /wd4024
-            /wd4057 /wd4245 /wd4389 /wd4702 /wd4127 /wd4310 /wd4334 /wd4996)
+            /wd4057 /wd4245 /wd4389 /wd4702 /wd4127 /wd4310 /wd4334 /wd4996
+            /wd4068 /wd4333)        # (the cores' #pragma GCC; a uint8_t's >> 8 after promotion)
     else()
         # clang-cl
         target_compile_options(sdlemu PUBLIC -Wno-unused-parameter -Wno-sign-compare

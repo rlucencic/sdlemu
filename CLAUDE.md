@@ -316,15 +316,18 @@ the POSIX code, never instead of it.
   pacing as macOS's (`SDL_DelayPrecise()`); fonts Segoe UI or Arial; a
   console program (logs and the console on the terminal; Explorer opens
   one beside the window).
-- **Checked here, not on Windows** (2026-12-18; the user's Windows PC has
-  it next): every machine compiled and linked for Windows x64 and ARM64 by
-  clang-cl against the MSVC CRT and Windows SDK (xwin, on the Mac; a
-  scratch toolchain, not in the repo) with GNU C extensions as errors (as
-  cl.exe has none of them), 0 errors and 0 warnings, real PE32+ programs;
-  macOS (`ci_build.sh --run`) and the Pi built and started all 22. What
-  clang-cl can't show: cl.exe's own parsing (`_Generic` on qualified
-  types, the dropped attributes), and nothing ran on Windows yet. The
-  first `win_build.ps1` there is the test.
+- **Checked** (2026-12-18): every machine compiled and linked for Windows
+  x64 and ARM64 by clang-cl on the Mac against the MSVC CRT and Windows SDK
+  (xwin; a scratch toolchain, not in the repo) with GNU C extensions as
+  errors, 0 errors and 0 warnings; then GitHub's runners (`windows-latest`
+  x64, `windows-11-arm` ARM64) built the 21 public machines with cl.exe
+  itself (`win_build.ps1 -Clone -Run`, CMake 4.5's Visual Studio
+  generator) and started each headless: its setup screen drawn through the
+  console, quit (cl.exe's only warnings `#pragma GCC` and a `uint8_t >> 8`,
+  quieted since); macOS (`ci_build.sh --run`) and the Pi built and started
+  all 22 (sdltt too). Not yet: a window, keys, sound, ROMs or a disk image
+  on a Windows PC (the user's next), the web page through Windows Firewall,
+  a real ARM64 Windows machine beyond the runner.
 
 ## Lessons
 
