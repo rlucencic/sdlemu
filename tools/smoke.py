@@ -121,6 +121,12 @@ TESTS = [
          steps=["warp on", "@30", "warp off", "@2", "k 24", "@1.5", "T Hi, World! (a+b)*c {x}~42", "u", "@1"]),
     dict(name="arc", project="sdlarc", folder="arc",
          steps=["warp on", "@15", "warp off", "@1", "k 0c", "@1", "T basic\\n"] + UPPER + BASIC),
+    # The A5000: an ARM3 with its cache (RISC OS 3.11 turns it on), the
+    # 82C710's IDE disc its CMOS names (without one RISC OS waits for it)
+    dict(name="a5000", project="sdlarc", folder="arc", choices=["Model=A5000", "Memory=4 MB"], images=["arc-hd"],
+         needs={"arc-hd": "an IDE hard disc image (.hdf), blank or not: the A5000's RISC OS 3.11 waits for the "
+                          "disc its CMOS names"},
+         steps=["warp on", "@20", "warp off", "@1", "k 0c", "@1", "T basic\\n"] + UPPER + BASIC),
     dict(name="ami", project="sdlami", folder="amiga", images=["amiga"],
          needs={"amiga": "Workbench 1.3's disk (the A500 boots it; Ctrl-D breaks its startup into the CLI)"},
          # Ctrl-D a few times once the CLI's window is there; the script takes
