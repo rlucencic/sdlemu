@@ -160,6 +160,14 @@ TESTS = [
          # order)
          + ["warp on", "@20", "warp off", "@1", 'T echo "*Ec"\\n', "u", "@3",
             "T echo one\\n", "u", "@3", 'T echo "two, (three)"\\n', "u", "@3"]),
+    # The A3000: 68030 + 68882, 2 MB chip, 16 MB motherboard fast + 64 MB Z3
+    # fast RAM, Kickstart 3.1 (40.68), Workbench 3.1 Shell (`cpu` and `avail`)
+    dict(name="a3000", project="sdlami", folder="amiga",
+         choices=["Model=A3000", "Kickstart=3.1", "Chip RAM=2 MB", "Fast RAM=16 MB", "Z3 Fast RAM=64 MB"],
+         images=["amiga-wb31"],
+         needs={"amiga-wb31": "Workbench 3.1's disk (the A3000 boots it to Workbench)"},
+         steps=["warp on", "@12", "warp off", "@1", "K 67 1", "@0.2", "k 12", "@0.2", "K 67 0", "@1",
+                "T newshell\\n", "u", "@2", "T cpu\\n", "u", "@1", "T avail\\n", "u", "@1"]),
     dict(name="ql", project="sdlql", folder="ql",
          steps=["warp on", "@16", "warp off", "k 57", "@3"] + UPPER + ["u", "@2"]),
     dict(name="electron", project="sdlelectron", folder="electron", steps=["@4"] + PAD_KEYS_RUN),
