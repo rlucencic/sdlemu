@@ -130,7 +130,8 @@ TESTS = [
     # The A3010: its joysticks on the IOEB through RISC OS 3.11's Joystick
     # module (pad 0's up and fire: &10040), a TV's 640 x 256 desktop, no disc
     # The A540: an ARM3 at 26 MHz, four MEMCs for its 16 MB (RISC OS 3.11
-    # counts their pages: OS_ReadMemMapInfo), no disc
+    # counts their pages: OS_ReadMemMapInfo), its SCSI card (aka31.rom in
+    # the data folder's arc/roms: the icon bar's :4), no disc
     dict(name="a540", project="sdlarc", folder="arc", choices=["Model=A540", "Memory=16 MB"],
          steps=["warp on", "@15", "warp off", "@1", "k 0c", "@1", "T basic\\n"] + UPPER[:2] +
                ['T 30 SYS "OS_ReadMemMapInfo" TO P%,N%:PRINT P%;" x ";N%;" = ";P%*N%/1024;"K"\\n', "T LIST\\n",
