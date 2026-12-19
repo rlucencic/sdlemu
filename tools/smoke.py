@@ -130,12 +130,21 @@ TESTS = [
     # The A3010: its joysticks on the IOEB through RISC OS 3.11's Joystick
     # module (pad 0's up and fire: &10040), a TV's 640 x 256 desktop, no disc
     # The A540: an ARM3 at 26 MHz, four MEMCs for its 16 MB (RISC OS 3.11
-    # counts their pages: OS_ReadMemMapInfo), its SCSI card (aka31.rom in
-    # the data folder's arc/roms: the icon bar's :4), no disc
+    # counts their pages: OS_ReadMemMapInfo), its SCSI card (aka35.rom in
+    # the data folder's arc/roms: the icon bar's SCSI :4 and CDFS :0), no disc
     dict(name="a540", project="sdlarc", folder="arc", choices=["Model=A540", "Memory=16 MB"],
          steps=["warp on", "@15", "warp off", "@1", "k 0c", "@1", "T basic\\n"] + UPPER[:2] +
                ['T 30 SYS "OS_ReadMemMapInfo" TO P%,N%:PRINT P%;" x ";N%;" = ";P%*N%/1024;"K"\\n', "T LIST\\n",
                 "T RUN\\n"] + BASIC),
+    # The A3020: ARM250 at 12 MHz, 82C711 IDE hard disc (:4), 640 x 480 desktop
+    dict(name="a3020", project="sdlarc", folder="arc", choices=["Model=A3020 / A4000", "Memory=4 MB"],
+         images=["arc-hd"],
+         needs={"arc-hd": "an IDE hard disc image (.hdf), blank or not: the A3020's RISC OS 3.11 mounts :4"},
+         steps=["warp on", "@18", "warp off", "@1", "k 0c", "@1", "T cat :4\\n", "u", "@1", "T basic\\n"]
+               + UPPER + BASIC),
+    # Arthur 1.20 on the A440: boots to the blue desktop
+    dict(name="arthur", project="sdlarc", folder="arc", choices=["Model=A440", "System=Arthur", "Memory=4 MB"],
+         steps=["warp on", "@12", "warp off", "@1"]),
     dict(name="a3010", project="sdlarc", folder="arc", choices=["Model=A3010", "Memory=1 MB"],
          steps=["warp on", "@15", "warp off", "@1", "k 0c", "@1", "T basic\\n"] +
                joystick_basic(None, "up a", line='SYS "Joystick_Read",0 TO J%:PRINT ~J%')),
