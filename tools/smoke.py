@@ -91,6 +91,24 @@ TESTS = [
          needs={"pc": "a hard disk image FreeDOS boots from to its prompt"},
          steps=["warp on", "@20", "warp off", "@2", "T cls\\n", "T echo one\\n", "T echo two, (three)\\n",
                 "T ver\\n", "u", "@3"]),
+    # Windows on the AT's 286 (Standard Mode), the 386 (386 Enhanced Mode,
+    # the Video Seven at 1024 x 768 x 256) and the 486 (WfW 3.11): DOS booted
+    # in warp, `win notepad`, typed into Notepad through Windows' own keyboard
+    # driver, then Help > About (Alt+H, A): 3.0's counts the characters typed,
+    # 3.1's names its mode and the memory free, WfW's the memory (the lines
+    # typed below where the box comes: `blank` lines down)
+    *[dict(name=name, project="sdlpc", folder="pc", choices=choices, images=[name],
+           needs={name: f"a hard disk image of MS-DOS 6.22 and {windows}, booting to the DOS prompt "
+                        "with C:\\WINDOWS on the path"},
+           steps=["warp on", f"@{boot}", "T win notepad\\n", "@6", "warp off", "@1", "T " + "\\n" * blank,
+                  "T Hello, Windows! a=b+c; x<y>z ~|{}[]_@#$%^&*()\\n", "T 0123456789 '\"`/?\\", "u", "@1",
+                  "K 38 1", "@0.3", "k 23", "@0.3", "K 38 0", "@0.5", "T a", "u", "@2"])
+      for name, windows, boot, blank, choices in (
+          ("pc-win30", "Windows 3.0 (VGA)", 10, 19,
+           ["Machine=PC/AT", "Processor=80286 12 MHz", "Video=VGA", "Memory=640 KB + 4 MB"]),
+          ("pc-win31", "Windows 3.1 set up on the 386 (WIN386.EXE: a 286's Setup leaves it out) with the "
+                       "Video Seven driver at 1024 x 768 x 256", 10, 21, ["Machine=386"]),
+          ("pc-wfw", "Windows for Workgroups 3.11 (VGA)", 15, 19, ["Machine=486"]))],
     dict(name="mac", project="sdlmac", folder="mac", images=["mac"], crop=(300, 25, 212, 60),
          needs={"mac": "a hard disk image of System 7.5.5 (the Plus boots it to the Finder)"},
          steps=["warp on", "@40", "warp off", "@2", "k 24", "@1.5", "T Hi, World! (a+b)*c {x}~42", "u", "@1"]),
