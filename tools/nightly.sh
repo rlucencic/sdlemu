@@ -128,7 +128,14 @@ prev=$(ls -d "$N"/runs/*/ 2> /dev/null | grep -v "/$day/\$" | tail -1)
 
 machines=$(sed -n 's/^MACHINES="\(.*\)"$/\1/p' "$here/tools/ci_build.sh")
 repos="esp32emu"
-for m in $machines; do repos="$repos esp32$m sdl$m"; done
+for m in $machines; do
+    case $m in
+    tt) sibling=esp32ste ;;             # (the TT and the Falcon are esp32ste's core, ST_TT)
+    *) sibling=esp32$m ;;
+    esac
+    case " $repos " in *" $sibling "*) ;; *) repos="$repos $sibling" ;; esac
+    repos="$repos sdl$m"
+done
 stale=""
 for r in $repos; do
     sync "$r" > "$run/sync-$r.log" 2>&1 || stale="$stale $r"

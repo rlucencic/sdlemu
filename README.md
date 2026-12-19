@@ -13,7 +13,7 @@
   <img alt="SDL 3.4" src="https://img.shields.io/badge/SDL-3.4-1d4ed8">
   <img alt="C" src="https://img.shields.io/badge/C-CMake-555">
   <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-green">
-  <a href="https://github.com/rlucencic/sdlemu/actions/workflows/build.yml"><img alt="The build check: all 19 machines on Linux x86-64 and macOS arm64" src="https://github.com/rlucencic/sdlemu/actions/workflows/build.yml/badge.svg"></a>
+  <a href="https://github.com/rlucencic/sdlemu/actions/workflows/build.yml"><img alt="The build check: every machine on Linux x86-64, macOS arm64 and Windows x64 and ARM64" src="https://github.com/rlucencic/sdlemu/actions/workflows/build.yml/badge.svg"></a>
 </p>
 
 <p align="center">
@@ -198,8 +198,8 @@ uses an existing `rpi5emu/settings.ini` under the config directory if
 ## Limitations
 
 - The machine READMEs describe Pi compatibility checks. On Linux amd64, macOS arm64
-  and Windows x64 and ARM64, GitHub builds the 21 public machines nightly and starts
-  each without its ROMs (sdltt, private for now, where it's checked out). Windows
+  and Windows x64 and ARM64, GitHub builds all 22 machines nightly and starts
+  each without its ROMs (sdltt too since 2026-12-19, when its repo went public). Windows
   since 2026-12-18 (cl.exe on x64 and ARM64): not yet run with ROMs, a window or
   sound on a Windows PC. The ZX Spectrum and IBM PC were also run on Linux and macOS
   with console and screenshot smoke tests. Interactive macOS input and audio still need testing.

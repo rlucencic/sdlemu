@@ -46,10 +46,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $PSScriptRoot            # sdlemu
 $root = Split-Path -Parent $here                    # the folder the repos are in
-$all = 'zx cpc cbm coco gs msx xl ste pc mac mac2 mac3 arc ami ql electron oric coupe pcw sun sgi'.Split(' ')
-# sdltt (the TT and Falcon, esp32ste's core) where it's beside sdlemu: its
-# repo is private, so not on GitHub's runners
-if (Test-Path (Join-Path $root 'sdltt')) { $all += 'tt' }
+$all = 'zx cpc cbm coco gs msx xl ste pc mac mac2 mac3 arc ami ql electron oric coupe pcw sun sgi tt'.Split(' ')
 $list = if ($Machines.Count) { $Machines | ForEach-Object { $_.Split(',') } | Where-Object { $_ } } else { $all }
 foreach ($m in $list) {
     if ($all -notcontains $m) { throw "win_build.ps1: no machine $m ($($all -join ' '))" }
