@@ -129,6 +129,12 @@ TESTS = [
          steps=["warp on", "@20", "warp off", "@1", "k 0c", "@1", "T basic\\n"] + UPPER + BASIC),
     # The A3010: its joysticks on the IOEB through RISC OS 3.11's Joystick
     # module (pad 0's up and fire: &10040), a TV's 640 x 256 desktop, no disc
+    # The A540: an ARM3 at 26 MHz, four MEMCs for its 16 MB (RISC OS 3.11
+    # counts their pages: OS_ReadMemMapInfo), no disc
+    dict(name="a540", project="sdlarc", folder="arc", choices=["Model=A540", "Memory=16 MB"],
+         steps=["warp on", "@15", "warp off", "@1", "k 0c", "@1", "T basic\\n"] + UPPER[:2] +
+               ['T 30 SYS "OS_ReadMemMapInfo" TO P%,N%:PRINT P%;" x ";N%;" = ";P%*N%/1024;"K"\\n', "T LIST\\n",
+                "T RUN\\n"] + BASIC),
     dict(name="a3010", project="sdlarc", folder="arc", choices=["Model=A3010", "Memory=1 MB"],
          steps=["warp on", "@15", "warp off", "@1", "k 0c", "@1", "T basic\\n"] +
                joystick_basic(None, "up a", line='SYS "Joystick_Read",0 TO J%:PRINT ~J%')),
