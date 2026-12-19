@@ -52,15 +52,15 @@ LOWER = ['T 10 print "one"\\n', 'T 20 print "two"\\n', "T list\\n", "T run\\n"]
 BASIC = ["u", "@1"]
 
 
-def joystick_basic(reading, held, start=True):
-    """UPPER with a line 30 printing the joystick (`reading`), run with the
-    console's pad 0 holding `held` (its Start RUN's Return; start=False:
-    typed, the XL's Start being its START key). Machines whose joystick has
-    lines of its own, not the keyboard's (the C64's and CPC's would type
-    while it's held)
+def joystick_basic(reading, held, start=True, line=None):
+    """UPPER with a line 30 printing the joystick (`reading`; or `line`, the
+    whole statement), run with the console's pad 0 holding `held` (its
+    Start RUN's Return; start=False: typed, the XL's Start being its START
+    key). Machines whose joystick has lines of its own, not the keyboard's
+    (the C64's and CPC's would type while it's held)
     """
     run = ["T RUN", "u", f"pad 0 {held} start", "@0.15", f"pad 0 {held}"] if start else ["T RUN\\n"]
-    return UPPER[:2] + [f"T 30 PRINT {reading}\\n", "T LIST\\n", f"pad 0 {held}"] + run + BASIC
+    return UPPER[:2] + [f"T 30 {line or 'PRINT ' + reading}\\n", "T LIST\\n", f"pad 0 {held}"] + run + BASIC
 
 
 # UPPER with RUN's Return the console's pad's B (a machine without
@@ -127,6 +127,11 @@ TESTS = [
          needs={"arc-hd": "an IDE hard disc image (.hdf), blank or not: the A5000's RISC OS 3.11 waits for the "
                           "disc its CMOS names"},
          steps=["warp on", "@20", "warp off", "@1", "k 0c", "@1", "T basic\\n"] + UPPER + BASIC),
+    # The A3010: its joysticks on the IOEB through RISC OS 3.11's Joystick
+    # module (pad 0's up and fire: &10040), a TV's 640 x 256 desktop, no disc
+    dict(name="a3010", project="sdlarc", folder="arc", choices=["Model=A3010", "Memory=1 MB"],
+         steps=["warp on", "@15", "warp off", "@1", "k 0c", "@1", "T basic\\n"] +
+               joystick_basic(None, "up a", line='SYS "Joystick_Read",0 TO J%:PRINT ~J%')),
     dict(name="ami", project="sdlami", folder="amiga", images=["amiga"],
          needs={"amiga": "Workbench 1.3's disk (the A500 boots it; Ctrl-D breaks its startup into the CLI)"},
          # Ctrl-D a few times once the CLI's window is there; the script takes
