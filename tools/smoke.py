@@ -181,11 +181,11 @@ TESTS = [
          steps=["warp on", "@16", "warp off", "k 57", "@3"] + UPPER + ["u", "@2"]),
     dict(name="electron", project="sdlelectron", folder="electron", steps=["@4"] + PAD_KEYS_RUN),
     dict(name="oric", project="sdloric", folder="oric", steps=["@4"] + UPPER + BASIC),
-    # The ROM's start-up screen takes the first key to leave it, and ignores
-    # keys too soon after the reset (8 s at real speed wasn't always enough:
-    # line 10's "1" went instead)
+    # The first key dismisses the ROM banner. Queue Return through the
+    # guest frame clock so a busy host cannot lose a wall-clock key tap.
+    # A second Return leaves a clean prompt before line 10.
     dict(name="coupe", project="sdlcoupe", folder="coupe",
-         steps=["warp on", "@12", "warp off", "@1", "k 2c", "@1"] + LOWER + BASIC),
+         steps=["warp on", "@12", "warp off", "@1", "T \\n", "u", "@1", "T \\n", "u", "@1"] + LOWER + BASIC),
     # No ROM and no BASIC: its boot disk's grid of the keys that have been
     # down (pcw_disk()), typed into, then the pad's up and A (its keys: the
     # cursor key and Space, which the text hasn't)
