@@ -62,7 +62,13 @@ typedef struct {
     int16_t x, y;               /* the left stick (the d-pad at its ends), -32767 left
                                    or up .. 32767, 0 inside a small dead zone: for
                                    analogue joysticks */
+    uint8_t physical;           /* separate face, shoulder and Start buttons */
 } emu_pad_t;
+
+enum {
+    EMU_PAD_SOUTH = 1, EMU_PAD_EAST = 2, EMU_PAD_WEST = 4, EMU_PAD_NORTH = 8,
+    EMU_PAD_LB = 16, EMU_PAD_RB = 32, EMU_PAD_START = 64
+};
 
 typedef enum {
     EMU_SCALE_NEAREST,          /* sharp pixels (colour pictures) */

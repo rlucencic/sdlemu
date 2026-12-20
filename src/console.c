@@ -104,7 +104,7 @@ static const char *const s_help =
     "warp [on|off]      as fast as it goes, no sound (" HOST_KEYS "+W), or real speed\n"
     "u [seconds]        until the machine has typed what T gave it (at most 60 s)\n"
     "pad <n> [buttons]  the console's gamepad n (plugged in as the next free pad):\n"
-    "                   a b x y start back up down left right lx=<-1..1> ly=<-1..1>\n"
+    "                   a b x y lb rb start back up down left right lx=<-1..1> ly=<-1..1>\n"
     "                   held, the rest let go; pad <n> off unplugs it\n"
     "q                  quit\n"
     "(anything else goes to the machine)\n";
@@ -237,7 +237,7 @@ static void run_command(char *line)
         emu_console_printf("warp %s\n", emu_warp() ? "on: as fast as it goes, no sound" : "off: real speed");
     } else if (strncmp(line, "pad", 3) == 0 && (line[3] == 0 || line[3] == ' ')) {
         if (!emu_pad_command(line + 3)) {
-            emu_console_printf("pad <0-%d> [a b x y start back up down left right lx=<-1..1> ly=<-1..1> | off]\n",
+            emu_console_printf("pad <0-%d> [a b x y lb rb start back up down left right lx=<-1..1> ly=<-1..1> | off]\n",
                                EMU_PADS - 1);
         }
     } else if (strncmp(line, "click ", 6) == 0) {

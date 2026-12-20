@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tools/smoke.py [--record] [--list] [--builds DIR] [--out DIR] [machine ...]: a smoke test of the sdl* machines (on the Pi)
+"""tools/smoke.py [--record] [--list] [--builds DIR] [--out DIR] [machine ...]: a smoke test of the sdl* machines
 
 Each machine (all, or those named: zx, cpc, ..., or sdlzx, ...) runs from its
 build folder without a window or sound, with a data folder and settings of its
@@ -15,7 +15,7 @@ A test that needs a disk image takes its name from <data folder>/smoke.conf,
 it. The ST's floppy is made here (an AUTO program that echoes the keys; the
 TT's and the Falcon's tests take it too), and the PCW's boot disk (a boot
 sector that shows the keys that have been down). The Sun and the SGI need
-only their PROMs.
+only their PROMs. On Windows the scratch folder is %TEMP%\\sdlemu-smoke.
 
   --record      the first picture of each test as its new reference: look at it
   --list        the tests and what they need
@@ -28,7 +28,7 @@ Exit status: the number of tests that failed. Every test's log and pictures,
 and a failed one's differences in red: /tmp/sdlemu-smoke/out (or --out). One
 smoke test at a time (they share the folder and the port): a second waits.
 """
-import fcntl
+import tempfile
 import os
 import shutil
 import socket
@@ -43,7 +43,7 @@ from PIL import Image
 DEV = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REFS = os.path.join(DEV, "sdlemu", "tests", "smoke")
 DATA = os.environ.get("SDLEMU_HOME") or os.path.expanduser("~/sdlemu")
-BASE = "/tmp/sdlemu-smoke"
+BASE = os.path.join(tempfile.gettempdir(), "sdlemu-smoke") if os.name == "nt" else "/tmp/sdlemu-smoke"
 PORT = 6419
 SHOTS, SHOT_GAP = 6, 0.15
 
@@ -188,6 +188,11 @@ TESTS = [
     # No ROM and no BASIC: its boot disk's grid of the keys that have been
     # down (pcw_disk()), typed into, then the pad's up and A (its keys: the
     # cursor key and Space, which the text hasn't)
+    # The first three rows accumulate X, Y and pressed button bits.
+    dict(name="pcw9512plus", project="sdlpcw", folder="pcw", choices=["Model=9512+"],
+         images=["pcw-daisy"], steps=["@2", "M 85 -86 4", "@0.3", "M 0 0 0", "@0.3"]),
+    dict(name="pcw10", project="sdlpcw", folder="pcw", choices=["Model=PCW10"],
+         images=["pcw-amx"], steps=["@2", "M -86 85 3", "@0.3", "M 0 0 0", "@0.3"]),
     dict(name="pcw", project="sdlpcw", folder="pcw", images=["pcw-keys"],
          steps=["@2", "T Hello,PCW!\\n", "u", "pad 0 up a", "@0.3", "pad 0", "@0.5"]),
     # The SPARCstation's PROM on ttya (no framebuffer, no network: it tries
@@ -209,11 +214,19 @@ TESTS = [
     dict(name="sgi", project="sdlsgi", folder="sgi", choices=["Network=0"],
          steps=["warp on", "@40", "warp off", "@1", "T \\n", "u", "@3", "T 5\\n", "u", "@3", "T hinv\\n", "u",
                 "@2", "T a+b*c {x}~42 (one, two)\\n", "u", "@2"]),
+    # IP20 4.0.5D on the serial terminal. Only compare the monitor output
+    # because the earlier diagnostics include the board's Ethernet address.
+    dict(name="ip20", project="sdlsgi", folder="sgi", rom="ip20prom.bin",
+         crop=(24, 558, 976, 176),
+         choices=["Model=1", "Graphics=0", "Network=0"],
+         steps=["warp on", "@12", "T \\n", "u", "@2", "T 5\\n", "u", "@2", "T hinv\\n", "u", "@2"]),
     # The TT's TOS 3.06 and the Falcon's TOS 4.04 from the ST's floppy (its
     # AUTO program echoes the keys), typed through TOS's own key tables
     dict(name="tt", project="sdltt", folder="tt", images=["st-keys"],
          steps=["warp on", "@15", "warp off", "@1", "T Hello, World!\\n", "T a=b+c; x<y>z ~|{}[]_@#$%^&*()\\n",
                 "T 0123456789 '\"`/?\\\\\\n"] + BASIC),
+    dict(name="falcondsp", project="sdltt", folder="tt", choices=["Model=1"], images=["falcon-dsp"],
+         steps=["warp on", "@8", "warp off", "@1"]),
     dict(name="falcon", project="sdltt", folder="tt", choices=["Model=1"], images=["st-keys"],
          steps=["warp on", "@20", "warp off", "@1", "T Hello, World!\\n", "T a=b+c; x<y>z ~|{}[]_@#$%^&*()\\n",
                 "T 0123456789 '\"`/?\\\\\\n"] + BASIC),
@@ -229,7 +242,30 @@ KEYS_PRG = struct.pack(">HIIIIIIH", 0x601A, 0x30, 0, 0, 0, 0, 0, 0) + bytes.from
 ) + b"keys:\r\n\0" + b"\0\0\0\0"
 
 
-def st_floppy(path):
+def dsp_floppy(path):
+    """TOS boots a DSP56001 program and reads its host transmit register via XBIOS."""
+    # MOVEP #$654321,X:$FFEB then JMP 2. PC-relative addressing throughout.
+    dsp = bytes.fromhex("08F4AB 654321 0C0002")
+    code = bytearray.fromhex(
+        "4267 2F3C00000003 487A0000 3F3C006E 4E4E 4FEF000C"  # Dsp_ExecBoot
+        "2F3C00000001 487A0000 42A7 42A7 3F3C0062 4E4E 4FEF0012"  # Dsp_BlkUnpacked
+        "203A0000 0C8000654321 660C"                          # compare received long
+        "487A0000 3F3C0009 4E41 60FE"                         # Cconws, stay there
+        "487A0000 3F3C0009 4E41 60FE")
+    reply = len(code)
+    code += bytes(4)
+    program = len(code)
+    code += dsp
+    ok = len(code)
+    code += b"DSP56001: received $654321\r\n\0"
+    fail = len(code)
+    code += b"DSP transfer failed\r\n\0"
+    for offset, target in [(10, program), (30, reply), (48, reply), (60, ok), (72, fail)]:
+        struct.pack_into(">h", code, offset, target - offset)
+    st_floppy(path, struct.pack(">HIIIIIIH", 0x601A, len(code), 0, 0, 0, 0, 0, 1) + code)
+
+
+def st_floppy(path, program=KEYS_PRG):
     """A 720 KB FAT12 floppy with AUTO\\KEYS.PRG"""
     img = bytearray(737280)
     img[0:2] = b"\x60\x38"
@@ -245,8 +281,8 @@ def st_floppy(path):
     entry(7 * 512, b"AUTO       ", 0x10, 2, 0)    # the root directory (sectors 7-13)
     entry(14 * 512, b".          ", 0x10, 2, 0)   # AUTO (cluster 2: sectors 14-15)
     entry(14 * 512 + 32, b"..         ", 0x10, 0, 0)
-    entry(14 * 512 + 64, b"KEYS    PRG", 0x20, 3, len(KEYS_PRG))
-    img[16 * 512:16 * 512 + len(KEYS_PRG)] = KEYS_PRG   # cluster 3
+    entry(14 * 512 + 64, b"KEYS    PRG", 0x20, 3, len(program))
+    img[16 * 512:16 * 512 + len(program)] = program   # cluster 3
     with open(path, "wb") as f:
         f.write(img)
 
@@ -283,15 +319,26 @@ PCW_BOOT = bytes.fromhex(
     "18BC")                             # main again
 
 
-def pcw_disk(path):
+def amx_disk(path, daisy=False):
+    # Reuse the grid renderer. The Z80 accumulates counter bits and
+    # active-low button presses into its first three rows.
+    start = PCW_BOOT.index(bytes.fromhex("21F0FF110046060B"))
+    draw = PCW_BOOT.index(bytes.fromhex("DD2100462120800E0B"))
+    poll = bytes.fromhex("210046 DBA0 B6 77 23 DBA1 B6 77 23 DBA2 2F B6 77")
+    loop = poll + PCW_BOOT[draw:-2]
+    program = PCW_BOOT[:start] + loop + bytes([0x18, (-len(loop) - 2) & 255])
+    pcw_disk(path, program, 1 if daisy else 255)
+
+
+def pcw_disk(path, program=PCW_BOOT, checksum=255):
     """A 180 KB PCW disk (standard DSK, 40 tracks of 9 sectors) whose boot
     sector is PCW_BOOT's, its bytes adding up to FFh (a dot-matrix PCW's
     boot disk)
     """
     boot = bytearray(512)
     boot[0:10] = bytes([0, 0, 40, 9, 2, 1, 3, 2, 0x2A, 0x52])     # the 180 KB format record
-    boot[16:16 + len(PCW_BOOT)] = PCW_BOOT
-    boot[511] = (0xFF - sum(boot[:511])) & 0xFF
+    boot[16:16 + len(program)] = program
+    boot[511] = (checksum - sum(boot[:511])) & 0xFF
     img = bytearray(256)
     img[0:34] = b"MV - CPCEMU Disk-File\r\nDisk-Info\r\n"
     img[0x30], img[0x31] = 40, 1
@@ -308,7 +355,8 @@ def pcw_disk(path):
 
 
 # The disks made here: their file names and makers
-MADE = {"st-keys": ("keys.st", st_floppy), "pcw-keys": ("keys.dsk", pcw_disk)}
+MADE = {"pcw-amx": ("amx.dsk", amx_disk), "pcw-daisy": ("daisy.dsk", lambda p: amx_disk(p, True)),
+        "falcon-dsp": ("dsp.st", dsp_floppy), "st-keys": ("keys.st", st_floppy), "pcw-keys": ("keys.dsk", pcw_disk)}
 
 
 def read_conf():
@@ -367,6 +415,12 @@ class Console:
 def run_test(t, conf, record, builds, out):
     name, project = t["name"], t["project"]
     program = os.path.join(builds, project, project) if builds else os.path.join(DEV, project, "build", project)
+    if os.name == "nt":
+        # win_build.ps1 uses the Visual Studio multi-config layout.
+        root = os.path.dirname(program)
+        program = next((os.path.join(root, sub, project + ".exe")
+                        for sub in ("Release", "", "RelWithDebInfo", "Debug")
+                        if os.path.isfile(os.path.join(root, sub, project + ".exe"))), program + ".exe")
     if not os.path.exists(program):
         return "skipped", f"no {program}"
     missing = [i for i in t.get("images", []) if i not in MADE and i not in conf]
@@ -381,6 +435,8 @@ def run_test(t, conf, record, builds, out):
     os.makedirs(config)
     os.makedirs(out, exist_ok=True)
     roms = os.path.join(DATA, t["folder"], "roms")
+    if t.get("rom") and not os.path.isfile(os.path.join(roms, t["rom"])):
+        return "skipped", f"no {t['rom']} in {roms}"
     if os.path.isdir(roms):
         shutil.copytree(roms, os.path.join(folder, "roms"))
     images = []
@@ -399,6 +455,8 @@ def run_test(t, conf, record, builds, out):
     for c in t.get("choices", []):
         args += ["--choice", c]
     env = dict(os.environ, XDG_CONFIG_HOME=config, SDL_VIDEO_DRIVER="offscreen")
+    if os.name == "nt":
+        env["APPDATA"] = config  # sdlemu uses APPDATA instead of XDG_CONFIG_HOME
     proc = subprocess.Popen(args + images, cwd=os.path.dirname(program), env=env, stdin=subprocess.DEVNULL,
                             stdout=log, stderr=subprocess.STDOUT)
     try:
@@ -413,9 +471,9 @@ def run_test(t, conf, record, builds, out):
                 answer = con.command(step, until=("typed", "still typing", "no typing"), seconds=70)
                 if not answer or not answer[-1].startswith("typed"):
                     return "failed", f"{step}: {answer[-1] if answer else 'no answer'}"
-            elif step.startswith("pad "):
-                answer = con.command(step)
-                if answer != ["ok"]:
+            elif step.startswith(("pad ", "M ")):
+                answer = con.command(step, until=("ok", "? "))
+                if not answer or answer[-1] != "ok":
                     return "failed", f"{step}: {answer[-1] if answer else 'no answer'}"
             else:
                 con.command(step)
@@ -486,6 +544,18 @@ def lock():
     """One smoke test at a time: they share BASE and the console's port"""
     os.makedirs(BASE, exist_ok=True)
     fd = os.open(BASE + ".lock", os.O_RDWR | os.O_CREAT, 0o644)
+    if os.name == "nt":
+        import errno
+        import msvcrt
+        while True:
+            try:
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                return fd
+            except OSError as exc:
+                if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                    raise
+                time.sleep(0.5)
+    import fcntl
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:

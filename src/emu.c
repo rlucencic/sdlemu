@@ -1852,6 +1852,14 @@ static void pad_read(int i)
     if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK)) {
         p.buttons |= PAD_BACK;
     }
+    static const SDL_GamepadButton physical[] = {
+        SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST,
+        SDL_GAMEPAD_BUTTON_NORTH, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
+        SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_GAMEPAD_BUTTON_START
+    };
+    for (unsigned b = 0; b < sizeof(physical) / sizeof(*physical); b++) {
+        if (SDL_GetGamepadButton(g, physical[b])) p.physical |= 1u << b;
+    }
     s_pads[i].state = p;
 }
 
@@ -1887,7 +1895,7 @@ static void pad_send(int i)
     if (M->gamepad != NULL) {
         p.buttons &= EMU_PAD_UP | EMU_PAD_DOWN | EMU_PAD_LEFT | EMU_PAD_RIGHT | EMU_PAD_FIRE | EMU_PAD_FIRE2;
         emu_pad_t *s = &s_pads[i].sent;
-        if (p.buttons != s->buttons || p.x != s->x || p.y != s->y) {
+        if (p.buttons != s->buttons || p.x != s->x || p.y != s->y || p.physical != s->physical) {
             *s = p;
             M->gamepad(i, &p);
         }
@@ -2031,6 +2039,7 @@ bool emu_pad_command(const char *args)
 {
     static const char *const names[] = {
         [SDL_GAMEPAD_BUTTON_SOUTH] = "a", [SDL_GAMEPAD_BUTTON_EAST] = "b", [SDL_GAMEPAD_BUTTON_WEST] = "x",
+        [SDL_GAMEPAD_BUTTON_LEFT_SHOULDER] = "lb", [SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER] = "rb",
         [SDL_GAMEPAD_BUTTON_NORTH] = "y", [SDL_GAMEPAD_BUTTON_BACK] = "back",
         [SDL_GAMEPAD_BUTTON_START] = "start", [SDL_GAMEPAD_BUTTON_DPAD_UP] = "up",
         [SDL_GAMEPAD_BUTTON_DPAD_DOWN] = "down", [SDL_GAMEPAD_BUTTON_DPAD_LEFT] = "left",

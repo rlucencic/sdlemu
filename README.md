@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>The shared SDL 3 runtime for the desktop emulators on 64-bit Linux, Apple Silicon macOS and Windows (x64, ARM64).</b><br>
-  Used by <a href="https://github.com/rlucencic/sdlzx">sdlzx</a> (ZX Spectrum 128K, +2, +3), <a href="https://github.com/rlucencic/sdlcpc">sdlcpc</a> (Amstrad CPC), <a href="https://github.com/rlucencic/sdlcbm">sdlcbm</a> (Commodore 64, 128), <a href="https://github.com/rlucencic/sdlcoco">sdlcoco</a> (Tandy Color Computer 2, 3), <a href="https://github.com/rlucencic/sdlgs">sdlgs</a> (Apple IIGS), <a href="https://github.com/rlucencic/sdlmsx">sdlmsx</a> (MSX1, MSX2), <a href="https://github.com/rlucencic/sdlxl">sdlxl</a> (Atari 800XL, 130XE), <a href="https://github.com/rlucencic/sdlste">sdlste</a> (Atari STE), <a href="https://github.com/rlucencic/sdltt">sdltt</a> (Atari TT030, Falcon030), <a href="https://github.com/rlucencic/sdlpc">sdlpc</a> (IBM PC/XT and PC/AT), <a href="https://github.com/rlucencic/sdlmac">sdlmac</a> (Macintosh Plus, SE, Classic), <a href="https://github.com/rlucencic/sdlmac2">sdlmac2</a> (Macintosh LC and II), <a href="https://github.com/rlucencic/sdlmac3">sdlmac3</a> (Macintosh LC II and LC III), <a href="https://github.com/rlucencic/sdlarc">sdlarc</a> (Acorn Archimedes), <a href="https://github.com/rlucencic/sdlami">sdlami</a> (Amiga 500, 2000, 600, 1200), <a href="https://github.com/rlucencic/sdlql">sdlql</a> (Sinclair QL), <a href="https://github.com/rlucencic/sdlelectron">sdlelectron</a> (Acorn Electron), <a href="https://github.com/rlucencic/sdloric">sdloric</a> (Oric Atmos) <a href="https://github.com/rlucencic/sdlcoupe">sdlcoupe</a> (SAM Coupé), <a href="https://github.com/rlucencic/sdlpcw">sdlpcw</a> (Amstrad PCW 8256, 8512), <a href="https://github.com/rlucencic/sdlsun">sdlsun</a> (Sun SPARCstation 1, under way) and <a href="https://github.com/rlucencic/sdlsgi">sdlsgi</a> (SGI IRIS Indigo, under way).
+  Used by <a href="https://github.com/rlucencic/sdlzx">sdlzx</a> (ZX Spectrum 128K, +2, +3), <a href="https://github.com/rlucencic/sdlcpc">sdlcpc</a> (Amstrad CPC), <a href="https://github.com/rlucencic/sdlcbm">sdlcbm</a> (Commodore 64, 128), <a href="https://github.com/rlucencic/sdlcoco">sdlcoco</a> (Tandy Color Computer 2, 3), <a href="https://github.com/rlucencic/sdlgs">sdlgs</a> (Apple IIGS), <a href="https://github.com/rlucencic/sdlmsx">sdlmsx</a> (MSX1, MSX2), <a href="https://github.com/rlucencic/sdlxl">sdlxl</a> (Atari 800XL, 130XE), <a href="https://github.com/rlucencic/sdlste">sdlste</a> (Atari STE), <a href="https://github.com/rlucencic/sdltt">sdltt</a> (Atari TT030, Falcon030), <a href="https://github.com/rlucencic/sdlpc">sdlpc</a> (IBM PC/XT, PC/AT, 386, 486), <a href="https://github.com/rlucencic/sdlmac">sdlmac</a> (Macintosh Plus, SE, Classic), <a href="https://github.com/rlucencic/sdlmac2">sdlmac2</a> (Macintosh LC and II), <a href="https://github.com/rlucencic/sdlmac3">sdlmac3</a> (Macintosh LC II and LC III), <a href="https://github.com/rlucencic/sdlarc">sdlarc</a> (Acorn Archimedes), <a href="https://github.com/rlucencic/sdlami">sdlami</a> (Amiga 500, 2000, 600, 1200, 3000, 4000), <a href="https://github.com/rlucencic/sdlql">sdlql</a> (Sinclair QL), <a href="https://github.com/rlucencic/sdlelectron">sdlelectron</a> (Acorn Electron), <a href="https://github.com/rlucencic/sdloric">sdloric</a> (Oric Atmos) <a href="https://github.com/rlucencic/sdlcoupe">sdlcoupe</a> (SAM Coupé), <a href="https://github.com/rlucencic/sdlpcw">sdlpcw</a> (Amstrad PCW 8256–9512+, PCW10), <a href="https://github.com/rlucencic/sdlsun">sdlsun</a> (Sun SPARCstation 1, 2, 20) and <a href="https://github.com/rlucencic/sdlsgi">sdlsgi</a> (SGI IRIS Indigo R3000, R4000).
 </p>
 
 <p align="center">
@@ -102,6 +102,18 @@ git clone https://github.com/rlucencic/sdlzx
 sdlemu\tools\win_build.ps1 -Machines zx              # or no -Machines: all of them (-Clone fetches the repos)
 & "$env:TEMP\sdlemu-win-x64\sdlzx\Release\sdlzx.exe" --help
 ```
+
+The Python smoke runner also recognises Visual Studio build directories.
+Install NumPy and Pillow in your Python environment and run the following
+from the same directory after building the PCW and TT. The Falcon test
+requires TOS 4.04. Each test copies its data and uses a private APPDATA
+folder under the temporary directory.
+
+```powershell
+python sdlemu\tools\smoke.py --builds "$env:TEMP\sdlemu-win-x64" pcw9512plus pcw10 falcondsp
+```
+
+These headless tests still need verification on a Windows machine.
 
 `-Arch arm64` builds ARM64 programs (on an x64 PC too), `-Run` starts each one headless
 and takes its setup screen, `-Out DIR` puts the builds elsewhere. In Visual Studio
