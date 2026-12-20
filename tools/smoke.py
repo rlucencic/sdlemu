@@ -14,7 +14,7 @@ A test that needs a disk image takes its name from <data folder>/smoke.conf,
 "pc = <name in pc/>" lines (--list says what each is), and is skipped without
 it. The ST's floppy is made here (an AUTO program that echoes the keys; the
 TT's and the Falcon's tests take it too), and the PCW's boot disk (a boot
-sector that shows the keys that have been down). The Sun and the SGI need
+sector that shows the keys that have been down, on 180 KB and 720 KB disks). The Sun and the SGI need
 only their PROMs. On Windows the scratch folder is %TEMP%\\sdlemu-smoke.
 
   --record      the first picture of each test as its new reference: look at it
@@ -91,7 +91,7 @@ TESTS = [
          needs={"pc": "a hard disk image FreeDOS boots from to its prompt"},
          steps=["warp on", "@20", "warp off", "@2", "T cls\\n", "T echo one\\n", "T echo two, (three)\\n",
                 "T ver\\n", "u", "@3"]),
-    # Windows on the AT's 286 (Standard Mode), the 386 (386 Enhanced Mode,
+    # Windows on the AT's 286 (Standard Mode), the 386 (Standard VGA or Enhanced Mode,
     # the Video Seven at 1024 x 768 x 256) and the 486 (WfW 3.11): DOS booted
     # in warp, `win notepad`, typed into Notepad through Windows' own keyboard
     # driver, then Help > About (Alt+H, A): 3.0's counts the characters typed,
@@ -106,6 +106,7 @@ TESTS = [
       for name, windows, boot, blank, choices in (
           ("pc-win30", "Windows 3.0 (VGA)", 10, 19,
            ["Machine=PC/AT", "Processor=80286 12 MHz", "Video=VGA", "Memory=640 KB + 4 MB"]),
+          ("pc-win31-vga", "Windows 3.1 Standard Mode (VGA, 640 x 480)", 10, 19, ["Machine=386"]),
           ("pc-win31", "Windows 3.1 set up on the 386 (WIN386.EXE: a 286's Setup leaves it out) with the "
                        "Video Seven driver at 1024 x 768 x 256", 10, 21, ["Machine=386"]),
           ("pc-wfw", "Windows for Workgroups 3.11 (VGA)", 15, 19, ["Machine=486"]))],
@@ -193,8 +194,11 @@ TESTS = [
          images=["pcw-daisy"], steps=["@2", "M 85 -86 4", "@0.3", "M 0 0 0", "@0.3"]),
     dict(name="pcw10", project="sdlpcw", folder="pcw", choices=["Model=PCW10"],
          images=["pcw-amx"], steps=["@2", "M -86 85 3", "@0.3", "M 0 0 0", "@0.3"]),
-    dict(name="pcw", project="sdlpcw", folder="pcw", images=["pcw-keys"],
-         steps=["@2", "T Hello,PCW!\\n", "u", "pad 0 up a", "@0.3", "pad 0", "@0.5"]),
+    *[dict(name=name, project="sdlpcw", folder="pcw", images=[image], choices=choices,
+           steps=["@2", "T Hello,PCW!\\n", "u", "pad 0 up a", "@0.3", "pad 0", "@0.5"])
+      for name, image, choices in (
+          ("pcw", "pcw-keys", []),
+          ("pcw-gotek", "pcw-wide", ["Model=8256", "Drive A=80-track (Gotek)"]))],
     # The SPARCstation's PROM on ttya (no framebuffer, no network: it tries
     # the network's boot for ever), broken into (B: its old monitor), n for
     # the Forth monitor (the first line after it is lost: a blank one), then
@@ -214,7 +218,7 @@ TESTS = [
     dict(name="sgi", project="sdlsgi", folder="sgi", choices=["Network=0"],
          steps=["warp on", "@40", "warp off", "@1", "T \\n", "u", "@3", "T 5\\n", "u", "@3", "T hinv\\n", "u",
                 "@2", "T a+b*c {x}~42 (one, two)\\n", "u", "@2"]),
-    # IP20 4.0.5D on the serial terminal. Only compare the monitor output
+    # IP20 4.0.5D on the serial terminal. hinv reports the 50 MHz SysAD clock. Only compare the monitor output
     # because the earlier diagnostics include the board's Ethernet address.
     dict(name="ip20", project="sdlsgi", folder="sgi", rom="ip20prom.bin",
          crop=(24, 558, 976, 176),
@@ -330,32 +334,34 @@ def amx_disk(path, daisy=False):
     pcw_disk(path, program, 1 if daisy else 255)
 
 
-def pcw_disk(path, program=PCW_BOOT, checksum=255):
-    """A 180 KB PCW disk (standard DSK, 40 tracks of 9 sectors) whose boot
-    sector is PCW_BOOT's, its bytes adding up to FFh (a dot-matrix PCW's
-    boot disk)
-    """
+def pcw_disk(path, program=PCW_BOOT, checksum=255, wide=False):
+    """Bootable 180 KB CF2 or double-sided 720 KB CF2DD in standard DSK format."""
+    cylinders, sides = (80, 2) if wide else (40, 1)
     boot = bytearray(512)
-    boot[0:10] = bytes([0, 0, 40, 9, 2, 1, 3, 2, 0x2A, 0x52])     # the 180 KB format record
+    boot[:10] = bytes([3, 0x81, 80, 9, 2, 1, 4, 4, 0x2A, 0x52] if wide else
+                      [0, 0, 40, 9, 2, 1, 3, 2, 0x2A, 0x52])
     boot[16:16 + len(program)] = program
     boot[511] = (checksum - sum(boot[:511])) & 0xFF
     img = bytearray(256)
     img[0:34] = b"MV - CPCEMU Disk-File\r\nDisk-Info\r\n"
-    img[0x30], img[0x31] = 40, 1
+    img[0x30], img[0x31] = cylinders, sides
     struct.pack_into("<H", img, 0x32, 256 + 9 * 512)
-    for c in range(40):
+    for index in range(cylinders * sides):
+        c, side = divmod(index, sides)
         track = bytearray(256)
+        track[0x11] = side
         track[0:12] = b"Track-Info\r\n"
         track[0x10], track[0x14], track[0x15], track[0x16], track[0x17] = c, 2, 9, 0x4E, 0xE5
         for i in range(9):
-            track[0x18 + i * 8:0x1C + i * 8] = bytes([c, 0, i + 1, 2])
-        img += track + (boot if c == 0 else b"") + b"\xE5" * (9 * 512 - (512 if c == 0 else 0))
+            track[0x18 + i * 8:0x1C + i * 8] = bytes([c, side, i + 1, 2])
+        img += track + (boot if index == 0 else b"") + b"\xE5" * (9 * 512 - (512 if index == 0 else 0))
     with open(path, "wb") as f:
         f.write(img)
 
 
 # The disks made here: their file names and makers
-MADE = {"pcw-amx": ("amx.dsk", amx_disk), "pcw-daisy": ("daisy.dsk", lambda p: amx_disk(p, True)),
+MADE = {"pcw-wide": ("gotek.dsk", lambda p: pcw_disk(p, wide=True)),
+        "pcw-amx": ("amx.dsk", amx_disk), "pcw-daisy": ("daisy.dsk", lambda p: amx_disk(p, True)),
         "falcon-dsp": ("dsp.st", dsp_floppy), "st-keys": ("keys.st", st_floppy), "pcw-keys": ("keys.dsk", pcw_disk)}
 
 
