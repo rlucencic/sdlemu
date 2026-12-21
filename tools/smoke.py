@@ -109,7 +109,9 @@ TESTS = [
           ("pc-win31-vga", "Windows 3.1 Standard Mode (VGA, 640 x 480)", 10, 19, ["Machine=386"]),
           ("pc-win31", "Windows 3.1 set up on the 386 (WIN386.EXE: a 286's Setup leaves it out) with the "
                        "Video Seven driver at 1024 x 768 x 256", 10, 21, ["Machine=386"]),
-          ("pc-wfw", "Windows for Workgroups 3.11 (VGA)", 15, 19, ["Machine=486"]))],
+          ("pc-wfw", "Windows for Workgroups 3.11 (VGA)", 15, 19, ["Machine=486"]),
+          ("pc-wfw-v7", "Windows for Workgroups 3.11 with the Video Seven driver at 1024 x 768 x 256 "
+                        "(small fonts)", 15, 21, ["Machine=486", "Video=Video 7"]))],
     dict(name="mac", project="sdlmac", folder="mac", images=["mac"], crop=(300, 25, 212, 60),
          needs={"mac": "a hard disk image of System 7.5.5 (the Plus boots it to the Finder)"},
          steps=["warp on", "@40", "warp off", "@2", "k 24", "@1.5", "T Hi, World! (a+b)*c {x}~42", "u", "@1"]),
