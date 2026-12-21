@@ -133,6 +133,14 @@ TESTS = [
                                "added by Add New Hardware while a CD was in, and no DOS CD-ROM drivers"},
          steps=["warp on", "@18", "warp off", "@1", "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0",
                 "@0.6", "k 13", "@1", "T notepad d:\\readme.txt\\n", "u", "@4"]),
+    # Windows 95 OSR 2.5 (4.00.950 C with Internet Explorer 4's Active
+    # Desktop), set up from its CD through the CD-ROM: the same CD in Notepad
+    dict(name="pc-win95-osr25", project="sdlpc", folder="pc", images=["pc-win95-osr25", "pc-cd"],
+         choices=["Machine=486", "Video=Video 7"], crop=(0, 0, 1024, 730),
+         needs={"pc-win95-osr25": "Windows 95 OSR 2.5 set up from its CD with the CD-ROM ticked, the Video "
+                                  "Seven at 1024 x 768 x 256, no DOS CD-ROM drivers, booting to the desktop"},
+         steps=["warp on", "@25", "warp off", "@2", "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0",
+                "@0.8", "k 13", "@1.5", "T notepad d:\\readme.txt\\n", "u", "@4"]),
     dict(name="mac", project="sdlmac", folder="mac", images=["mac"], crop=(300, 25, 212, 60),
          needs={"mac": "a hard disk image of System 7.5.5 (the Plus boots it to the Finder)"},
          steps=["warp on", "@40", "warp off", "@2", "k 24", "@1.5", "T Hi, World! (a+b)*c {x}~42", "u", "@1"]),
