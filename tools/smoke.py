@@ -112,15 +112,18 @@ TESTS = [
           ("pc-wfw", "Windows for Workgroups 3.11 (VGA)", 15, 19, ["Machine=486"]),
           ("pc-wfw-v7", "Windows for Workgroups 3.11 with the Video Seven driver at 1024 x 768 x 256 "
                         "(small fonts)", 15, 21, ["Machine=486", "Video=Video 7"]))],
-    # Start > Run via Ctrl+Esc and R. Right-click in Notepad through COM1.
-    # Leave the taskbar clock outside the comparison.
-    dict(name="pc-win95", project="sdlpc", folder="pc", images=["pc-win95"],
-         choices=["Machine=486", "Video=Video 7"], crop=(0, 0, 1024, 730),
-         needs={"pc-win95": "Windows 95 RTM (English), Video Seven 1024 x 768 x 256, "
-                            "serial mouse, booting to the desktop with Welcome disabled"},
-         steps=["warp on", "@18", "warp off", "@1", "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0",
-                "@0.6", "k 13", "@1", "T notepad\\n", "u", "@4", "T Hello, Windows 95!",
-                "u", "@1", "M 0 0 2", "@0.3", "M 0 0 0", "@1"]),
+    # Start > Run via Ctrl+Esc and R. Leave the taskbar clock outside
+    # the comparison, but include the desktop above the DOS window:
+    # BIOS text writes to physical VGA memory used to corrupt those pixels.
+    *[dict(name=name, project="sdlpc", folder="pc", images=["pc-win95"],
+           choices=["Machine=486", "Video=Video 7"], crop=(0, 0, 1024, 730),
+           needs={"pc-win95": "Windows 95 RTM (English), Video Seven 1024 x 768 x 256, "
+                              "serial mouse, booting to the desktop with Welcome disabled"},
+           steps=["warp on", "@18", "warp off", "@1", "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0",
+                  "@0.6", "k 13", "@1", "T " + program + "\\n", "u", "@4", *actions])
+      for name, program, actions in (
+          ("pc-win95", "notepad", ["T Hello, Windows 95!", "u", "@1", "M 0 0 2", "@0.3", "M 0 0 0", "@1"]),
+          ("pc-win95-dos", "command", ["T " + "ver\\n" * 8 + "echo 1234567890\\n", "u", "@3"]))],
     dict(name="mac", project="sdlmac", folder="mac", images=["mac"], crop=(300, 25, 212, 60),
          needs={"mac": "a hard disk image of System 7.5.5 (the Plus boots it to the Finder)"},
          steps=["warp on", "@40", "warp off", "@2", "k 24", "@1.5", "T Hi, World! (a+b)*c {x}~42", "u", "@1"]),
@@ -465,8 +468,10 @@ def run_test(t, conf, record, builds, out):
         else:
             images.append(os.path.join(folder, conf[key]))
             shutil.copyfile(os.path.join(DATA, t["folder"], conf[key]), images[-1])
+    # A test name can prefix another (pc, pc-win95, pc-win95-dos).
     for old in os.listdir(out):
-        if old.startswith(name + "-"):
+        prefix, _, suffix = old.rpartition("-")
+        if prefix == name and (suffix == "diff.png" or (suffix.endswith(".png") and suffix[:-4].isdigit())):
             os.remove(os.path.join(out, old))
     log = open(os.path.join(out, name + "-log.txt"), "w")
     args = [program, "--start", "--no-sound", "--no-stdin", "-p", str(PORT), "-w", "0", "--data", data]
