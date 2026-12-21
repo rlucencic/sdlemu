@@ -112,6 +112,15 @@ TESTS = [
           ("pc-wfw", "Windows for Workgroups 3.11 (VGA)", 15, 19, ["Machine=486"]),
           ("pc-wfw-v7", "Windows for Workgroups 3.11 with the Video Seven driver at 1024 x 768 x 256 "
                         "(small fonts)", 15, 21, ["Machine=486", "Video=Video 7"]))],
+    # Start > Run via Ctrl+Esc and R. Right-click in Notepad through COM1.
+    # Leave the taskbar clock outside the comparison.
+    dict(name="pc-win95", project="sdlpc", folder="pc", images=["pc-win95"],
+         choices=["Machine=486", "Video=Video 7"], crop=(0, 0, 1024, 730),
+         needs={"pc-win95": "Windows 95 RTM (English), Video Seven 1024 x 768 x 256, "
+                            "serial mouse, booting to the desktop with Welcome disabled"},
+         steps=["warp on", "@18", "warp off", "@1", "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0",
+                "@0.6", "k 13", "@1", "T notepad\\n", "u", "@4", "T Hello, Windows 95!",
+                "u", "@1", "M 0 0 2", "@0.3", "M 0 0 0", "@1"]),
     dict(name="mac", project="sdlmac", folder="mac", images=["mac"], crop=(300, 25, 212, 60),
          needs={"mac": "a hard disk image of System 7.5.5 (the Plus boots it to the Finder)"},
          steps=["warp on", "@40", "warp off", "@2", "k 24", "@1.5", "T Hi, World! (a+b)*c {x}~42", "u", "@1"]),
@@ -439,7 +448,8 @@ def run_test(t, conf, record, builds, out):
     for d in (data, config):
         shutil.rmtree(d, ignore_errors=True)
     folder = os.path.join(data, t["folder"])
-    os.makedirs(folder)
+    # Installed guest disks may contain registration details.
+    os.makedirs(folder, mode=0o700)
     os.makedirs(config)
     os.makedirs(out, exist_ok=True)
     roms = os.path.join(DATA, t["folder"], "roms")
