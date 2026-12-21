@@ -25,6 +25,12 @@ static NSInteger tag_for(emu_cmd_t cmd, int drive)
 
 - (void)run:(NSMenuItem *)item
 {
+    // SDL already delivered this key to host_key() before AppKit
+    // resolved the menu equivalent. A second toggle cancels the first.
+    if (NSApp.currentEvent.type == NSEventTypeKeyDown &&
+        (item.tag & 0xFF) == CMD_SETUP && [NSApp.currentEvent.charactersIgnoringModifiers.lowercaseString isEqualToString:@"m"]) {
+        return;
+    }
     emu_command_async((emu_cmd_t)(item.tag & 0xFF), (int)(item.tag >> 8));
 }
 
