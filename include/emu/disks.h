@@ -103,9 +103,14 @@ bool disks_insert(int drive, const char *name);
 void disks_eject(int drive);
 
 /* The first drive that takes the image (accepts()), -1 for none: where an
- * image from the command line or dropped on the window goes
+ * image dropped on the window goes
  */
 int disks_drive_for(const char *name);
+/* ... but past the drives in skip (bit n: drive n), if another takes it:
+ * the command line's images, each into the next drive that takes it (two
+ * cartridges, two floppies), replacing what disks_restore() put back
+ */
+int disks_drive_for_skipping(const char *name, unsigned skip);
 
 /* The machine ejected the disk itself (from the emulation thread): forget
  * it (saved a moment later by disks_poll())

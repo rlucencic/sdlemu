@@ -1369,14 +1369,19 @@ static void release_all(void)
     grab(false);
 }
 
+static unsigned s_cmdline_drives;       /* the drives the command line's images went into */
+static bool s_cmdline;                  /* inserting those now */
+
 static void insert_fn(void *arg)
 {
     const char *path = arg;
-    int drive = disks_drive_for(path);
+    int drive = s_cmdline ? disks_drive_for_skipping(path, s_cmdline_drives) : disks_drive_for(path);
     if (drive < 0) {
         EMU_LOGW(TAG, "no drive takes %s", path);
     } else if (!disks_insert(drive, path)) {
         EMU_LOGW(TAG, "%s didn't go into %s", path, disks_config()->drive_names[drive]);
+    } else if (s_cmdline) {
+        s_cmdline_drives |= 1u << drive;
     }
 }
 
@@ -2852,9 +2857,11 @@ int emu_main(const emu_machine_t *machine, int argc, char **argv)
         disks_init(M->disks);
         disks_restore();        /* before the machine starts: a disk in the first drive boots */
     }
+    s_cmdline = true;
     for (int i = 0; i < opt.image_count; i++) {
         insert_file(opt.images[i]);
     }
+    s_cmdline = false;
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
         EMU_LOGE(TAG, "SDL: %s", SDL_GetError());

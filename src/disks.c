@@ -254,17 +254,28 @@ void disks_eject(int drive)
     remember(drive);
 }
 
-int disks_drive_for(const char *name)
+int disks_drive_for_skipping(const char *name, unsigned skip)
 {
     if (!s_ready || !is_image(name)) {
         return -1;
     }
+    int first = -1;
     for (int d = 0; d < s_cfg.drives; d++) {
         if (s_cfg.accepts == NULL || s_cfg.accepts(d, name)) {
-            return d;
+            if (!(skip & (1u << d))) {
+                return d;
+            }
+            if (first < 0) {
+                first = d;              /* all taken: the first again */
+            }
         }
     }
-    return -1;
+    return first;
+}
+
+int disks_drive_for(const char *name)
+{
+    return disks_drive_for_skipping(name, 0);
 }
 
 void disks_ejected(int drive)
