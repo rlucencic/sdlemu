@@ -133,6 +133,14 @@ TESTS = [
                                "added by Add New Hardware while a CD was in, and no DOS CD-ROM drivers"},
          steps=["warp on", "@18", "warp off", "@1", "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0",
                 "@0.6", "k 13", "@1", "T notepad d:\\readme.txt\\n", "u", "@4"]),
+    # The NE2000 (Network=On) on usernet: OSR 2.5's TCP/IP gets its address by
+    # DHCP, and winipcfg shows it (192.0.2.15, the gateway .2, the card's MAC)
+    dict(name="pc-win95-net", project="sdlpc", folder="pc", images=["pc-win95-net"],
+         choices=["Machine=486", "Video=Video 7", "Network=On"], crop=(0, 0, 1024, 730),
+         needs={"pc-win95-net": "pc-win95-osr25's disk with the NE2000 added by Add New Hardware (Network on), "
+                                "TCP/IP by DHCP, Windows Logon as the primary logon (no logon box)"},
+         steps=["warp on", "@25", "warp off", "@2", "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0",
+                "@0.8", "k 13", "@1.5", "T winipcfg\\n", "u", "@4"]),
     # Windows 95 OSR 2.5 (4.00.950 C with Internet Explorer 4's Active
     # Desktop), set up from its CD through the CD-ROM: the same CD in Notepad
     dict(name="pc-win95-osr25", project="sdlpc", folder="pc", images=["pc-win95-osr25", "pc-cd"],
