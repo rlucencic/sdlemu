@@ -14,7 +14,8 @@ A test that needs a disk image takes its name from <data folder>/smoke.conf,
 "pc = <name in pc/>" lines (--list says what each is), and is skipped without
 it. The ST's floppy is made here (an AUTO program that echoes the keys; the
 TT's and the Falcon's tests take it too), and the PCW's boot disk (a boot
-sector that shows the keys that have been down, on 180 KB and 720 KB disks). The Sun and the SGI need
+sector that shows the keys that have been down, on 180 KB and 720 KB disks), and the PC's CD (an
+ISO 9660 image with a README.TXT, for pc-win95-cd's CD-ROM). The Sun and the SGI need
 only their PROMs. On Windows the scratch folder is %TEMP%\\sdlemu-smoke.
 
   --record      the first picture of each test as its new reference: look at it
@@ -124,6 +125,14 @@ TESTS = [
       for name, program, actions in (
           ("pc-win95", "notepad", ["T Hello, Windows 95!", "u", "@1", "M 0 0 2", "@0.3", "M 0 0 0", "@1"]),
           ("pc-win95-dos", "command", ["T " + "ver\\n" * 8 + "echo 1234567890\\n", "u", "@3"]))],
+    # Windows 95's own CD-ROM driver (ESDI_506 and CDFS, no DOS drivers) on
+    # the secondary IDE channel: README.TXT from the ISO made here in Notepad
+    dict(name="pc-win95-cd", project="sdlpc", folder="pc", images=["pc-win95-cd", "pc-cd"],
+         choices=["Machine=486", "Video=Video 7"], crop=(0, 0, 1024, 730),
+         needs={"pc-win95-cd": "pc-win95's disk with the secondary IDE controller (170h, IRQ 15) "
+                               "added by Add New Hardware while a CD was in, and no DOS CD-ROM drivers"},
+         steps=["warp on", "@18", "warp off", "@1", "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0",
+                "@0.6", "k 13", "@1", "T notepad d:\\readme.txt\\n", "u", "@4"]),
     dict(name="mac", project="sdlmac", folder="mac", images=["mac"], crop=(300, 25, 212, 60),
          needs={"mac": "a hard disk image of System 7.5.5 (the Plus boots it to the Finder)"},
          steps=["warp on", "@40", "warp off", "@2", "k 24", "@1.5", "T Hi, World! (a+b)*c {x}~42", "u", "@1"]),
@@ -373,8 +382,53 @@ def pcw_disk(path, program=PCW_BOOT, checksum=255, wide=False):
         f.write(img)
 
 
+# The PC's CD: README.TXT, 120 numbered lines over three sectors
+CD_TEXT = "".join(f"Line {n:03}: sdlpc's ATAPI CD-ROM, read by Windows 95's own driver\r\n"
+                  for n in range(1, 121)).encode()
+
+
+def iso_image(path, files=(("README.TXT", CD_TEXT),), label="SDLPC_CD"):
+    """An ISO 9660 data CD (level 1, the root directory only, fixed dates)."""
+    def both16(n):
+        return struct.pack("<H", n) + struct.pack(">H", n)
+
+    def both32(n):
+        return struct.pack("<I", n) + struct.pack(">I", n)
+
+    def record(name, sector, size, flags):
+        r = bytes([0, 0]) + both32(sector) + both32(size) + bytes([126, 12, 21, 12, 0, 0, 0, flags, 0, 0])
+        r += both16(1) + bytes([len(name)]) + name
+        r += b"\0" * (len(r) & 1)
+        return bytes([len(r)]) + r[1:]
+
+    root, first = 20, 21                # 16 system sectors, the descriptors, two path tables
+    sectors, extents = first, []
+    for _, data in files:
+        extents.append(sectors)
+        sectors += (len(data) + 2047) // 2048
+    directory = record(b"\0", root, 2048, 2) + record(b"\1", root, 2048, 2)
+    for (name, data), at in zip(files, extents):
+        directory += record(name.encode() + b";1", at, len(data), 0)
+    date = b"2026122112000000\0"
+    pvd = bytes([1]) + b"CD001" + bytes([1, 0]) + b" " * 32 + label.encode().ljust(32) + bytes(8)
+    pvd += both32(sectors) + bytes(32) + both16(1) + both16(1) + both16(2048) + both32(10)
+    pvd += struct.pack("<I", 18) + bytes(4) + struct.pack(">I", 19) + bytes(4)
+    pvd += record(b"\0", root, 2048, 2) + b" " * (128 * 4 + 37 * 3) + date * 2 + b"0" * 16 + b"\0" + date
+    pvd += bytes([1, 0])
+    image = bytearray(sectors * 2048)
+    image[16 * 2048:16 * 2048 + len(pvd)] = pvd
+    image[17 * 2048:17 * 2048 + 7] = bytes([255]) + b"CD001" + bytes([1])
+    image[18 * 2048:18 * 2048 + 10] = bytes([1, 0]) + struct.pack("<IH", root, 1) + bytes(2)
+    image[19 * 2048:19 * 2048 + 10] = bytes([1, 0]) + struct.pack(">IH", root, 1) + bytes(2)
+    image[root * 2048:root * 2048 + len(directory)] = directory
+    for (_, data), at in zip(files, extents):
+        image[at * 2048:at * 2048 + len(data)] = data
+    with open(path, "wb") as f:
+        f.write(image)
+
+
 # The disks made here: their file names and makers
-MADE = {"pcw-wide": ("gotek.dsk", lambda p: pcw_disk(p, wide=True)),
+MADE = {"pcw-wide": ("gotek.dsk", lambda p: pcw_disk(p, wide=True)), "pc-cd": ("cd.iso", iso_image),
         "pcw-amx": ("amx.dsk", amx_disk), "pcw-daisy": ("daisy.dsk", lambda p: amx_disk(p, True)),
         "falcon-dsp": ("dsp.st", dsp_floppy), "st-keys": ("keys.st", st_floppy), "pcw-keys": ("keys.dsk", pcw_disk)}
 
