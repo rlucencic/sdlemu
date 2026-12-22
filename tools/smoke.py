@@ -69,7 +69,8 @@ def joystick_basic(reading, held, start=True, line=None):
 PAD_KEYS_RUN = UPPER[:3] + ["T RUN", "u", "pad 0 b", "@0.15", "pad 0"] + BASIC
 
 # Each test: the project, its data folder, setup choices (--choice), disk
-# images (smoke.conf's keys; "st-keys", "pcw-keys" the disks made here: MADE), console steps
+# images (smoke.conf's keys; "st-keys", "pcw-keys" the disks made here: MADE), made disks
+# put in the data folder only (files: for the console's F to insert), console steps
 # ("@n" waits n seconds: in warp, at least n seconds of the machine's time),
 # the part of the picture compared (x, y, width, height; None: all), and what
 # the images are (--list)
@@ -167,10 +168,11 @@ TESTS = [
     # 768 x 256 and the NE2000: logged on (Ctrl+Alt+Del held, as NT wants it;
     # Administrator with no password), ipconfig's DHCP address in a command
     # prompt (NT 4.0's from Start > Run after its Welcome window is closed,
-    # NT 3.51's from Program Manager's File > Run). The CD made here in the
-    # drive: without one the machine has no CD-ROM and NT's ATAPI.SYS fails
-    # to start ("At least one service or driver failed")
-    dict(name="pc-nt4", project="sdlpc", folder="pc", images=["pc-nt4", "pc-cd"],
+    # NT 3.51's from Program Manager's File > Run); started with the CD-ROM
+    # drive empty (until 2026-12-22 there was no drive then, and NT's
+    # ATAPI.SYS failed to start: "At least one service or driver failed"),
+    # the CD made here put in afterwards and listed
+    dict(name="pc-nt4", project="sdlpc", folder="pc", images=["pc-nt4"], files=["pc-cd"],
          choices=["Machine=486", "Video=Video 7", "Memory=640 KB + 31 MB", "Network=On"],
          crop=(0, 0, 1024, 730),
          needs={"pc-nt4": "Windows NT 4.0 Workstation SP6a on the 486 with 31 MB, V7VRAM.SYS at 1024 x 768 x "
@@ -178,15 +180,15 @@ TESTS = [
          steps=["warp on", "@30", "warp off", "@1", "K 1d 1", "K 38 1", "K e053 1", "@0.5", "K e053 0",
                 "K 38 0", "K 1d 0", "@3", "k 1c", "@0.5", "warp on", "@15", "warp off", "@2", "k 1", "@1",
                 "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0", "@0.8", "k 13", "@1.5", "T cmd\\n", "u", "@3",
-                "T ipconfig\\n", "u", "@3"]),
-    dict(name="pc-nt351", project="sdlpc", folder="pc", images=["pc-nt351", "pc-cd"],
+                "T ipconfig\\n", "u", "@3", "F 4 cd.iso", "@3", "T dir d:\\n", "u", "@3"]),
+    dict(name="pc-nt351", project="sdlpc", folder="pc", images=["pc-nt351"], files=["pc-cd"],
          choices=["Machine=386", "Video=Video 7", "Memory=640 KB + 31 MB", "Network=On"],
          needs={"pc-nt351": "Windows NT 3.51 Workstation SP5 on the 386DX-33 with 31 MB, V7VRAM.SYS at 1024 x "
                             "768 x 256, the NE2000 with TCP/IP by DHCP, Administrator with no password"},
          steps=["warp on", "@35", "warp off", "@1", "K 1d 1", "K 38 1", "K e053 1", "@0.5", "K e053 0",
                 "K 38 0", "K 1d 0", "@3", "k 1c", "@0.5", "warp on", "@15", "warp off", "@2",
                 "K 38 1", "@0.3", "k 21", "@0.3", "K 38 0", "@1", "k 13", "@2", "T cmd\\n", "u", "@4",
-                "T ipconfig\\n", "u", "@3"]),
+                "T ipconfig\\n", "u", "@3", "F 4 cd.iso", "@3", "T dir d:\\n", "u", "@4"]),
     dict(name="mac", project="sdlmac", folder="mac", images=["mac"], crop=(300, 25, 212, 60),
          needs={"mac": "a hard disk image of System 7.5.5 (the Plus boots it to the Finder)"},
          steps=["warp on", "@40", "warp off", "@2", "k 24", "@1.5", "T Hi, World! (a+b)*c {x}~42", "u", "@1"]),
@@ -576,6 +578,8 @@ def run_test(t, conf, record, builds, out):
         else:
             images.append(os.path.join(folder, conf[key]))
             shutil.copyfile(os.path.join(DATA, t["folder"], conf[key]), images[-1])
+    for key in t.get("files", []):
+        MADE[key][1](os.path.join(folder, MADE[key][0]))
     # A test name can prefix another (pc, pc-win95, pc-win95-dos).
     for old in os.listdir(out):
         prefix, _, suffix = old.rpartition("-")
