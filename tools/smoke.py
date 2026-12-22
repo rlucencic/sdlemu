@@ -149,6 +149,44 @@ TESTS = [
                                   "Seven at 1024 x 768 x 256, no DOS CD-ROM drivers, booting to the desktop"},
          steps=["warp on", "@25", "warp off", "@2", "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0",
                 "@0.8", "k 13", "@1.5", "T notepad d:\\readme.txt\\n", "u", "@4"]),
+    # Windows 98 SE on the 486 with 63 MB (memory past 16 MB): Microsoft
+    # Networking's logon (Enter: no password), its Welcome window closed
+    # (Alt+F4), the NE2000's DHCP address in winipcfg (its list starts at the
+    # Dial-Up Adapter's PPP: Shift+Tab, Down)
+    dict(name="pc-win98", project="sdlpc", folder="pc", images=["pc-win98"],
+         choices=["Machine=486", "Video=Video 7", "Memory=640 KB + 63 MB", "Network=On"],
+         crop=(330, 264, 363, 240),
+         needs={"pc-win98": "Windows 98 SE set up from its CD on the 486 with 63 MB, the Video Seven at "
+                            "1024 x 768 x 256, the NE2000 with TCP/IP by DHCP, booting to the desktop"},
+         steps=["warp on", "@40", "warp off", "@1", "k 1c", "@0.5", "warp on", "@30", "warp off", "@2",
+                "K 38 1", "@0.3", "k 3e", "@0.3", "K 38 0", "@2", "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0",
+                "@0.8", "k 13", "@1.5", "T winipcfg\\n", "u", "@4", "K 2a 1", "@0.2", "k 0f", "@0.2", "K 2a 0",
+                "@0.5", "k e050", "@2"]),
+    # Windows NT 4.0 (SP6a) on the 486 and NT 3.51 (SP5) on the 386DX-33 (its
+    # Setup's stepping check: TF through REP), both with V7VRAM.SYS at 1024 x
+    # 768 x 256 and the NE2000: logged on (Ctrl+Alt+Del held, as NT wants it;
+    # Administrator with no password), ipconfig's DHCP address in a command
+    # prompt (NT 4.0's from Start > Run after its Welcome window is closed,
+    # NT 3.51's from Program Manager's File > Run). The CD made here in the
+    # drive: without one the machine has no CD-ROM and NT's ATAPI.SYS fails
+    # to start ("At least one service or driver failed")
+    dict(name="pc-nt4", project="sdlpc", folder="pc", images=["pc-nt4", "pc-cd"],
+         choices=["Machine=486", "Video=Video 7", "Memory=640 KB + 31 MB", "Network=On"],
+         crop=(0, 0, 1024, 730),
+         needs={"pc-nt4": "Windows NT 4.0 Workstation SP6a on the 486 with 31 MB, V7VRAM.SYS at 1024 x 768 x "
+                          "256, the NE2000 with TCP/IP by DHCP, Administrator with no password"},
+         steps=["warp on", "@30", "warp off", "@1", "K 1d 1", "K 38 1", "K e053 1", "@0.5", "K e053 0",
+                "K 38 0", "K 1d 0", "@3", "k 1c", "@0.5", "warp on", "@15", "warp off", "@2", "k 1", "@1",
+                "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0", "@0.8", "k 13", "@1.5", "T cmd\\n", "u", "@3",
+                "T ipconfig\\n", "u", "@3"]),
+    dict(name="pc-nt351", project="sdlpc", folder="pc", images=["pc-nt351", "pc-cd"],
+         choices=["Machine=386", "Video=Video 7", "Memory=640 KB + 31 MB", "Network=On"],
+         needs={"pc-nt351": "Windows NT 3.51 Workstation SP5 on the 386DX-33 with 31 MB, V7VRAM.SYS at 1024 x "
+                            "768 x 256, the NE2000 with TCP/IP by DHCP, Administrator with no password"},
+         steps=["warp on", "@35", "warp off", "@1", "K 1d 1", "K 38 1", "K e053 1", "@0.5", "K e053 0",
+                "K 38 0", "K 1d 0", "@3", "k 1c", "@0.5", "warp on", "@15", "warp off", "@2",
+                "K 38 1", "@0.3", "k 21", "@0.3", "K 38 0", "@1", "k 13", "@2", "T cmd\\n", "u", "@4",
+                "T ipconfig\\n", "u", "@3"]),
     dict(name="mac", project="sdlmac", folder="mac", images=["mac"], crop=(300, 25, 212, 60),
          needs={"mac": "a hard disk image of System 7.5.5 (the Plus boots it to the Finder)"},
          steps=["warp on", "@40", "warp off", "@2", "k 24", "@1.5", "T Hi, World! (a+b)*c {x}~42", "u", "@1"]),
