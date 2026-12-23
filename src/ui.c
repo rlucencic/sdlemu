@@ -25,8 +25,15 @@ static const char *TAG = "setup";
 
 #define CANVAS_W    1024
 #define CANVAS_H    600
-#define MAX_ROWS    8
-#define MAX_HITS    96
+#define MAX_ROWS    16
+#define MAX_HITS    192
+/* The choice rows and the sound: rows of their full height in a box that
+ * scrolls when they don't all fit (the user's request, 2026-12-22: sdlami's
+ * eight rows had squeezed its buttons to 32 points)
+ */
+#define ROW_H       58
+#define ROWS_TOP    142
+#define ROWS_VIEW   360
 
 enum { PAGE_MAIN, PAGE_DISKS, PAGE_IMAGES };
 
@@ -44,7 +51,7 @@ static const rgb_t C_BG = { 0x1b, 0x20, 0x2a }, C_CARD = { 0x26, 0x2d, 0x3a }, C
 /* What a click does */
 enum {
     A_NONE, A_CHOICE, A_MUTE, A_SLIDER, A_START, A_RESET, A_QUIT, A_DISKS, A_BACK, A_INSERT, A_EJECT,
-    A_NEW, A_OFFER, A_IMAGE, A_FULLSCREEN,
+    A_NEW, A_OFFER, A_IMAGE, A_FULLSCREEN, A_SCROLLBAR,
 };
 
 typedef struct {
@@ -66,6 +73,12 @@ static struct {
     int hit_count;
     char **images;              /* PAGE_IMAGES' list */
     int image_count, scroll;
+    float rows_scroll, rows_target, rows_max;   /* the choice rows' box: its offset, where it's going */
+    float rows_view, thumb_h;   /* the box's height, its scroll bar's thumb */
+    bool scrolling;             /* the thumb dragged */
+    float grab;                 /* where on the thumb it was taken */
+    SDL_FRect clip;             /* hits only inside it while clipping */
+    bool clipping;
     bool dirty;
 #ifdef SDLEMU_TTF
     TTF_Font *fonts[F_COUNT];
@@ -242,9 +255,42 @@ static bool inside(const SDL_FRect *r, float x, float y)
 
 static void add_hit(float x, float y, float w, float h, int action, int a, int b)
 {
+    if (ui.clipping) {
+        /* (a row scrolled partly out of its box: only its shown part) */
+        float x1 = SDL_max(x, ui.clip.x), y1 = SDL_max(y, ui.clip.y);
+        float x2 = SDL_min(x + w, ui.clip.x + ui.clip.w), y2 = SDL_min(y + h, ui.clip.y + ui.clip.h);
+        if (x2 <= x1 || y2 <= y1) {
+            return;
+        }
+        x = x1, y = y1, w = x2 - x1, h = y2 - y1;
+    }
     if (ui.hit_count < MAX_HITS) {
         ui.hits[ui.hit_count++] = (hit_t){ { x, y, w, h }, action, a, b };
     }
+}
+
+/* Drawing and hits inside canvas rectangle r only, or (NULL) everywhere */
+static void clip_to(const SDL_FRect *r)
+{
+    ui.clipping = r != NULL;
+    if (r == NULL) {
+        SDL_SetRenderClipRect(ui.renderer, NULL);
+        return;
+    }
+    ui.clip = *r;
+    SDL_Rect px = { (int)SDL_floorf(ui.ox + r->x * ui.k), (int)SDL_floorf(ui.oy + r->y * ui.k),
+                    (int)SDL_ceilf(r->w * ui.k), (int)SDL_ceilf(r->h * ui.k) };
+    SDL_SetRenderClipRect(ui.renderer, &px);
+}
+
+/* The choice rows' box to offset v (canvas units), within its range */
+static void rows_scroll_to(float v, bool at_once)
+{
+    ui.rows_target = SDL_clamp(v, 0, ui.rows_max);
+    if (at_once) {
+        ui.rows_scroll = ui.rows_target;
+    }
+    ui.dirty = true;
 }
 
 /* A button with its text centred (a "\n" in it: a smaller second line) */
@@ -324,13 +370,28 @@ static void page_main(void)
         button(CANVAS_W - 388, 24, 100, 40, "Reset", false, C_BUTTON, A_RESET, 0, 0);
     }
 
-    /* the card: the choice rows, then the sound */
+    /* the card: the choice rows, then the sound, in a box that scrolls when
+       they don't all fit (the wheel, the scroll bar, the arrow keys) */
     int rows = m->choice_count < MAX_ROWS ? m->choice_count : MAX_ROWS;
-    float top = 142, row_h = (rows + 1) * 58 <= 360 ? 58 : 360.0f / (rows + 1);
-    fill(20, top - 10, CANVAS_W - 40, (rows + 1) * row_h + 20, C_CARD);
+    const float top = ROWS_TOP, row_h = ROW_H, content = (rows + 1) * row_h;
+    const float view = content < ROWS_VIEW ? content : ROWS_VIEW;
+    ui.rows_view = view;
+    ui.rows_max = content - view;
+    ui.rows_target = SDL_clamp(ui.rows_target, 0, ui.rows_max);
+    if (SDL_fabsf(ui.rows_target - ui.rows_scroll) > 0.5f) {
+        ui.rows_scroll += (ui.rows_target - ui.rows_scroll) * 0.35f;    /* (eased: the next draws go on) */
+        ui.dirty = true;
+    } else {
+        ui.rows_scroll = ui.rows_target;
+    }
+    fill(20, top - 10, CANVAS_W - 40, view + 20, C_CARD);
+    clip_to(&(SDL_FRect){ 20, top, CANVAS_W - 40, view });
     const float bx = 230, bw_all = CANVAS_W - 40 - bx;
     for (int i = 0; i < rows; i++) {
-        float y = top + i * row_h;
+        float y = top + i * row_h - ui.rows_scroll;
+        if (y + row_h <= top || y >= top + view) {
+            continue;                   /* (scrolled out of the box) */
+        }
         text(F_NORMAL, 40, y + (row_h - 8 - font_size[F_NORMAL]) / 2, C_TEXT, m->choices[i].label);
         const char *const *names = row_names(i);
         int n = 0;
@@ -348,7 +409,7 @@ static void page_main(void)
         }
     }
     /* the sound: mute, then a slider */
-    float y = top + rows * row_h;
+    float y = top + rows * row_h - ui.rows_scroll;
     text(F_NORMAL, 40, y + (row_h - 8 - font_size[F_NORMAL]) / 2, C_TEXT, "Sound");
     button(bx, y, 120, row_h - 8, emu_muted() ? "Muted" : "Mute", emu_muted(), C_BUTTON, A_MUTE, 0, 0);
     float sx = bx + 150, sw = CANVAS_W - 40 - sx - 90, sy = y + (row_h - 8) / 2;
@@ -359,6 +420,17 @@ static void page_main(void)
     snprintf(line, sizeof(line), "%d", emu_volume());
     text(F_NORMAL, sx + sw + 24, y + (row_h - 8 - font_size[F_NORMAL]) / 2, emu_muted() ? C_DIM : C_TEXT, line);
     add_hit(sx - 10, y, sw + 20, row_h - 8, A_SLIDER, 0, 0);
+    clip_to(NULL);
+    /* the scroll bar, in the card's right margin, when the rows scroll */
+    if (ui.rows_max > 0) {
+        const float tx = CANVAS_W - 33, tw = 6;
+        ui.thumb_h = SDL_max(view * view / content, 40);
+        float ty = top + (view - ui.thumb_h) * ui.rows_scroll / ui.rows_max;
+        fill(tx, top, tw, view, C_BG);
+        SDL_FRect thumb = { tx - 4, ty, tw + 8, ui.thumb_h };
+        fill(tx, ty, tw, ui.thumb_h, ui.scrolling || inside(&thumb, ui.mx, ui.my) ? C_TEXT : C_DIM);
+        add_hit(tx - 7, top, tw + 14, view, A_SCROLLBAR, 0, 0);
+    }
 
     /* bottom: Disks, then Start / Back / Restart */
     float by = CANVAS_H - 70;
@@ -535,6 +607,7 @@ void ui_open(void)
     for (int i = 0; i < m->choice_count && i < MAX_ROWS; i++) {
         ui.before[i] = m->choices[i].get();
     }
+    ui.rows_scroll = ui.rows_target = 0;
     ui.holding = emu_started();
     if (ui.holding) {
         emu_hold();
@@ -623,6 +696,17 @@ static void act(const hit_t *h)
     case A_MUTE:
         emu_set_muted(!emu_muted());
         break;
+    case A_SCROLLBAR: {
+        /* on the thumb: drag it; beside it: a box's height towards there */
+        float ty = ROWS_TOP + (ui.rows_view - ui.thumb_h) * ui.rows_scroll / ui.rows_max;
+        if (ui.my >= ty && ui.my < ty + ui.thumb_h) {
+            ui.scrolling = true;
+            ui.grab = ui.my - ty;
+        } else {
+            rows_scroll_to(ui.rows_target + (ui.my < ty ? -ui.rows_view : ui.rows_view), false);
+        }
+        break;
+    }
     case A_SLIDER:
         ui.sliding = true;
         set_volume_at(ui.mx);
@@ -722,6 +806,9 @@ bool ui_event(const SDL_Event *e)
         if (ui.sliding) {
             set_volume_at(ui.mx);
         }
+        if (ui.scrolling && ui.rows_view > ui.thumb_h) {
+            rows_scroll_to((ui.my - ui.grab - ROWS_TOP) / (ui.rows_view - ui.thumb_h) * ui.rows_max, true);
+        }
         ui.dirty = true;
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -743,11 +830,18 @@ bool ui_event(const SDL_Event *e)
         break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
         ui.sliding = false;
+        ui.scrolling = false;
+        ui.dirty = true;
         break;
     case SDL_EVENT_MOUSE_WHEEL:
         if (ui.page == PAGE_IMAGES) {
             scroll_by(e->wheel.y > 0 ? -3 : e->wheel.y < 0 ? 3 : 0);
             ui.dirty = true;
+        } else if (ui.page == PAGE_MAIN) {
+            /* a notch a row (eased), a trackpad's fractions as they come
+               (the system's direction, as the images' list takes it) */
+            float dy = e->wheel.y;
+            rows_scroll_to(ui.rows_target - dy * ROW_H, SDL_fabsf(dy) < 1);
         }
         break;
     case SDL_EVENT_KEY_DOWN:
@@ -766,10 +860,28 @@ bool ui_event(const SDL_Event *e)
                 go();
             }
             break;
-        case SDL_SCANCODE_UP: scroll_by(-1); break;
-        case SDL_SCANCODE_DOWN: scroll_by(1); break;
-        case SDL_SCANCODE_PAGEUP: scroll_by(-LIST_ROWS); break;
-        case SDL_SCANCODE_PAGEDOWN: scroll_by(LIST_ROWS); break;
+        case SDL_SCANCODE_UP:
+            ui.page == PAGE_MAIN ? rows_scroll_to(ui.rows_target - ROW_H, false) : scroll_by(-1);
+            break;
+        case SDL_SCANCODE_DOWN:
+            ui.page == PAGE_MAIN ? rows_scroll_to(ui.rows_target + ROW_H, false) : scroll_by(1);
+            break;
+        case SDL_SCANCODE_PAGEUP:
+            ui.page == PAGE_MAIN ? rows_scroll_to(ui.rows_target - ui.rows_view, false) : scroll_by(-LIST_ROWS);
+            break;
+        case SDL_SCANCODE_PAGEDOWN:
+            ui.page == PAGE_MAIN ? rows_scroll_to(ui.rows_target + ui.rows_view, false) : scroll_by(LIST_ROWS);
+            break;
+        case SDL_SCANCODE_HOME:
+            if (ui.page == PAGE_MAIN) {
+                rows_scroll_to(0, false);
+            }
+            break;
+        case SDL_SCANCODE_END:
+            if (ui.page == PAGE_MAIN) {
+                rows_scroll_to(ui.rows_max, false);
+            }
+            break;
         default: break;
         }
         ui.dirty = true;
