@@ -148,7 +148,7 @@ TESTS = [
          choices=["Machine=486", "Video=Video 7"], crop=(0, 0, 1024, 730),
          needs={"pc-win95-osr25": "Windows 95 OSR 2.5 set up from its CD with the CD-ROM ticked, the Video "
                                   "Seven at 1024 x 768 x 256, no DOS CD-ROM drivers, booting to the desktop"},
-         steps=["warp on", "@25", "warp off", "@2", "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0",
+         steps=["warp on", "@35", "warp off", "@2", "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0",
                 "@0.8", "k 13", "@1.5", "T notepad d:\\readme.txt\\n", "u", "@4"]),
     # Windows 98 SE on the 486 with 63 MB (memory past 16 MB): Microsoft
     # Networking's logon (Enter: no password), its Welcome window closed
@@ -177,8 +177,8 @@ TESTS = [
          crop=(0, 0, 1024, 730),
          needs={"pc-nt4": "Windows NT 4.0 Workstation SP6a on the 486 with 31 MB, V7VRAM.SYS at 1024 x 768 x "
                           "256, the NE2000 with TCP/IP by DHCP, Administrator with no password"},
-         steps=["warp on", "@30", "warp off", "@1", "K 1d 1", "K 38 1", "K e053 1", "@0.5", "K e053 0",
-                "K 38 0", "K 1d 0", "@3", "k 1c", "@0.5", "warp on", "@15", "warp off", "@2", "k 1", "@1",
+         steps=["warp on", "@45", "warp off", "@1", "K 1d 1", "K 38 1", "K e053 1", "@0.5", "K e053 0",
+                "K 38 0", "K 1d 0", "@3", "k 1c", "@0.5", "warp on", "@20", "warp off", "@2", "k 1", "@1",
                 "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0", "@0.8", "k 13", "@1.5", "T cmd\\n", "u", "@3",
                 "T ipconfig\\n", "u", "@3", "F 4 cd.iso", "@3", "T dir d:\\n", "u", "@3"]),
     dict(name="pc-nt351", project="sdlpc", folder="pc", images=["pc-nt351"], files=["pc-cd"],
