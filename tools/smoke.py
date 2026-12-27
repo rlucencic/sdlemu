@@ -163,6 +163,14 @@ TESTS = [
                 "K 38 1", "@0.3", "k 3e", "@0.3", "K 38 0", "@2", "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0",
                 "@0.8", "k 13", "@1.5", "T winipcfg\\n", "u", "@4", "K 2a 1", "@0.2", "k 0f", "@0.2", "K 2a 0",
                 "@0.5", "k e050", "@2"]),
+    dict(name="pc-pentium", project="sdlpc", folder="pc", images=["pc-win98"],
+         choices=["Machine=Pentium", "Video=Video 7", "Memory=640 KB + 63 MB", "Network=On"],
+         crop=(330, 264, 363, 240),
+         needs={"pc-win98": "Windows 98 SE on the Pentium 100 MHz with 63 MB, Video Seven and NE2000"},
+         steps=["warp on", "@40", "warp off", "@1", "k 1c", "@0.5", "warp on", "@30", "warp off", "@2",
+                "K 38 1", "@0.3", "k 3e", "@0.3", "K 38 0", "@2", "K 1d 1", "@0.2", "k 1", "@0.2", "K 1d 0",
+                "@0.8", "k 13", "@1.5", "T winipcfg\\n", "u", "@4", "K 2a 1", "@0.2", "k 0f", "@0.2", "K 2a 0",
+                "@0.5", "k e050", "@2"]),
     # Windows NT 4.0 (SP6a) on the 486 and NT 3.51 (SP5) on the 386DX-33 (its
     # Setup's stepping check: TF through REP), both with V7VRAM.SYS at 1024 x
     # 768 x 256 and the NE2000: logged on (Ctrl+Alt+Del held, as NT wants it;
