@@ -314,7 +314,7 @@ TESTS = [
     # The TT's TOS 3.06 and the Falcon's TOS 4.04 from the ST's floppy (its
     # AUTO program echoes the keys), typed through TOS's own key tables
     dict(name="tt", project="sdltt", folder="tt", images=["st-keys"],
-         steps=["warp on", "@15", "warp off", "@1", "T Hello, World!\\n", "T a=b+c; x<y>z ~|{}[]_@#$%^&*()\\n",
+         steps=["warp on", "@18", "warp off", "@1", "T Hello, World!\\n", "T a=b+c; x<y>z ~|{}[]_@#$%^&*()\\n",
                 "T 0123456789 '\"`/?\\\\\\n"] + BASIC),
     dict(name="falcondsp", project="sdltt", folder="tt", choices=["Model=1"], images=["falcon-dsp"],
          steps=["warp on", "@8", "warp off", "@1"]),
