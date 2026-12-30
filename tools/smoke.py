@@ -317,6 +317,9 @@ TESTS = [
     dict(name="indy", project="sdlsgi", folder="sgi", rom="ip24prom.bin",
          choices=["Model=2", "Graphics=0", "Network=0"],
          steps=["warp on", "@15", "warp off", "@1"]),
+    dict(name="indy-gfx", project="sdlsgi", folder="sgi", rom="ip24prom.bin",
+         choices=["Model=2", "Graphics=1", "Network=0"],
+         steps=["warp on", "@20", "warp off", "@1"]),
     # The TT's TOS 3.06 and the Falcon's TOS 4.04 from the ST's floppy (its
     # AUTO program echoes the keys), typed through TOS's own key tables
     dict(name="tt", project="sdltt", folder="tt", images=["st-keys"],
