@@ -316,10 +316,11 @@ TESTS = [
          steps=["warp on", "@12", "T \\n", "u", "@2", "T 5\\n", "u", "@2", "T hinv\\n", "u", "@2"]),
     dict(name="indy", project="sdlsgi", folder="sgi", rom="ip24prom.bin",
          choices=["Model=2", "Graphics=0", "Network=0"],
-         steps=["warp on", "@15", "warp off", "@1"]),
+         steps=["warp on", "@6", "warp off", "@1", "T \\n", "u", "@2", "T 5\\n", "u", "@2", "T hinv\\n", "u", "@2"]),
     dict(name="indy-gfx", project="sdlsgi", folder="sgi", rom="ip24prom.bin",
          choices=["Model=2", "Graphics=1", "Network=0"],
-         steps=["warp on", "@20", "warp off", "@1"]),
+         steps=["warp on", "@6", "warp off", "@1", "T \\n", "u", "@3", "T 5\\n", "u", "@3",
+                "T hinv\\n", "u", "@2", "T a+b*c {x}~42 (one, two)\\n", "u", "@2"]),
     # The TT's TOS 3.06 and the Falcon's TOS 4.04 from the ST's floppy (its
     # AUTO program echoes the keys), typed through TOS's own key tables
     dict(name="tt", project="sdltt", folder="tt", images=["st-keys"],
