@@ -847,8 +847,12 @@ static void picture_rect(int ww, int wh, SDL_FRect *src, SDL_FRect *dst)
                                                               : M->view_width / 600.0 * sw / s_mode.width;
     if (s_scale > 0 && sw > 0 && s_mode.height > 0) {
         aspect = (double)sw / s_mode.height;
+        float density = SDL_GetWindowPixelDensity(s_window);
+        if (density < 1.0f) {
+            density = 1.0f;
+        }
         int n = (int)fmin((double)ww / sw, (double)wh / s_mode.height);
-        if (n >= 1) {
+        if (n >= 1 && (double)n >= (double)s_scale * density - 0.01) {
             double w = (double)sw * n, h = (double)s_mode.height * n;
             *src = (SDL_FRect){ (float)sx, 0, (float)sw, (float)s_mode.height };
             *dst = (SDL_FRect){ floorf((ww - (float)w) / 2), floorf((wh - (float)h) / 2), (float)w, (float)h };
