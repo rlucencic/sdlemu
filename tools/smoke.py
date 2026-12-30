@@ -236,6 +236,9 @@ TESTS = [
     dict(name="a3010", project="sdlarc", folder="arc", choices=["Model=A3010", "Memory=1 MB"],
          steps=["warp on", "@15", "warp off", "@1", "k 0c", "@1", "T basic\\n"] +
                joystick_basic(None, "up a", line='SYS "Joystick_Read",0 TO J%:PRINT ~J%')),
+    # Acorn RiscPC 600 / 700 (ARM610/710 + IOMD + VIDC20): boots straight to RISC OS 3.50/3.60/3.71 Desktop
+    dict(name="riscpc", project="sdlarc", folder="arc", choices=["Model=RiscPC 600"],
+         steps=["warp on", "@10", "warp off", "@1"]),
     dict(name="ami", project="sdlami", folder="amiga", images=["amiga"],
          needs={"amiga": "Workbench 1.3's disk (the A500 boots it; Ctrl-D breaks its startup into the CLI)"},
          # Ctrl-D a few times once the CLI's window is there; the script takes
