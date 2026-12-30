@@ -254,7 +254,10 @@ Scale 1x, 2x, 4x, 8x: the window's content is the machine's picture
 (`src_w` or `width` x `height`) times that in window points (a Retina
 point is 2 x 2 pixels), its pixels square (not the monitor's aspect: the
 user's call), plus the drawn bar; `picture_rect()` then draws a whole
-number of window pixels a pixel. The window follows the machine's modes
+number of window pixels a pixel, provided `n >= s_scale * density - 0.01`
+(otherwise, e.g. when a high-res mode like TT High 1280 x 960 is shrunk to
+fit a Retina display, it fills the window smoothly instead of snapping down
+to 1x pixels). The window follows the machine's modes
 (`update_picture()` sees a new shape, `apply_scale()` sets the size),
 shrunk in its shape to the display's usable area (the window's borders
 counted) and moved back onto it. The setup screen gets at least the first
