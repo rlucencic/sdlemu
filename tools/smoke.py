@@ -239,6 +239,14 @@ TESTS = [
     # Acorn RiscPC 600 / 700 (ARM610/710 + IOMD + VIDC20): boots straight to RISC OS 3.50/3.60/3.71 Desktop
     dict(name="riscpc", project="sdlarc", folder="arc", choices=["Model=RiscPC 600"],
          steps=["warp on", "@10", "warp off", "@1"]),
+    # Acorn RiscPC with SMC FDC37C665GT IDE hard disc (:4): F12 CLI, IDE read/write/readback
+    dict(name="riscpc-ide", project="sdlarc", folder="arc", choices=["Model=RiscPC 600"],
+         images=["arc-hd"],
+         needs={"arc-hd": "an IDE hard disc image (.hdf) mounted as ADFS::IDEDisc4"},
+         steps=["warp on", "@10", "warp off", "@1", "k 45", "@0.5",
+                "T cat :4\\n", "@0.5",
+                "T save :4.SMOKE 8000 +10\\n", "@0.5",
+                "T cat :4\\n", "@0.5"]),
     dict(name="ami", project="sdlami", folder="amiga", images=["amiga"],
          needs={"amiga": "Workbench 1.3's disk (the A500 boots it; Ctrl-D breaks its startup into the CLI)"},
          # Ctrl-D a few times once the CLI's window is there; the script takes
